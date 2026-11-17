@@ -93,3 +93,14 @@
   cannot be removed. Member emails only in the DB (repo is public): the superadmin adds the team on the Team page after first login.
 - Email = lowercased `preferred_username`; safe because the issuer pins our tenant. Membership re-checked per request (one indexed lookup).
 - Escalation DM header: "🚨 <n>-р түвшний сануулга" (user found "Эскалаци — L2" odd). Teams manifest text left as is (needs re-upload).
+
+## Hosting moved to Vercel — decisions (2026-11-17)
+
+- User asked to host the admin dashboard on Vercel and keep the docs chat. Replaces Cloud Run + Cloud SQL in `prd-hosting-auth.md`.
+- One Vercel function `api/index.ts` exports the Express app; `vercel.json` rewrites `/api/*` to it and serves `frontend/dist`.
+  `assertExposure('0.0.0.0', …)` there means a deploy without Entra env fails instead of serving an open API.
+- DB: Neon (Vercel Marketplace), pgvector. Vertex: Vercel OIDC → GCP Workload Identity Federation → service account
+  (`src/docs-chat/vertex.ts`), only when `VERCEL` is set; local and GitHub Actions keep ADC.
+- Support report client configs (signer phones, not in git) come from `SUPPORT_REPORT_CONFIGS` JSON on Vercel; files locally.
+- Upload cap 10 MB → 4 MB (Vercel body limit 4.5 MB).
+- `Dockerfile`/`.dockerignore` are now unused; deleting them waits for the user's OK.

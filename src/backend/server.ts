@@ -28,19 +28,28 @@ export const MAX_SUPPORT_ROWS = 20_000;
 const SUPPORT_CONFIG_DIR = 'config/support-report';
 const MONTH = /^\d{4}-\d{2}$/;
 
-/** Local, gitignored client configs: `config/support-report/<id>.json`, read per request. A broken file fails visibly. */
+/**
+ * Client configs, read per request: `SUPPORT_REPORT_CONFIGS` (a JSON object of id → config; hosts with no
+ * local files) or the local, gitignored `config/support-report/<id>.json`. A broken config fails visibly.
+ */
 async function readSupportConfigs(): Promise<Record<string, ClientConfig>> {
+	const fromEnv = process.env.SUPPORT_REPORT_CONFIGS;
+	const entries: Array<[string, ClientConfig]> = fromEnv ? Object.entries(JSON.parse(fromEnv)) : await readSupportConfigDir();
+	for (const [id, config] of entries) {
+		if (!/^[a-z0-9-]+$/.test(id) || typeof config.client !== 'string' || !Array.isArray(config.groups) || !config.groups.length || typeof config.sections !== 'object') {
+			throw new Error(`Invalid support report config ${id}: needs client, groups and sections`);
+		}
+	}
+	return Object.fromEntries(entries);
+}
+
+async function readSupportConfigDir() {
 	const files = await readdir(SUPPORT_CONFIG_DIR).catch((error) => {
 		if (error.code === 'ENOENT') return [];
 		throw error;
 	});
-	return Object.fromEntries(await Promise.all(files.filter((f) => /^[a-z0-9-]+\.json$/.test(f)).map(async (f) => {
-		const config = JSON.parse(await readFile(join(SUPPORT_CONFIG_DIR, f), 'utf8')) as ClientConfig;
-		if (typeof config.client !== 'string' || !Array.isArray(config.groups) || !config.groups.length || typeof config.sections !== 'object') {
-			throw new Error(`Invalid support report config ${f}: needs client, groups and sections`);
-		}
-		return [f.slice(0, -5), config];
-	})));
+	return Promise.all(files.filter((f) => /^[a-z0-9-]+\.json$/.test(f)).map(async (f): Promise<[string, ClientConfig]> =>
+		[f.slice(0, -5), JSON.parse(await readFile(join(SUPPORT_CONFIG_DIR, f), 'utf8'))]));
 }
 
 class HttpError extends Error {
@@ -80,7 +89,8 @@ export function createApp(store: ReportStore = {
 	clients: docClients,
 }, auth: AuthConfig | null = null, loginDeps?: LoginDeps, frontendDir = 'frontend/dist', members: MemberStore = staffMembers) {
 	const app = express();
-	const upload = express.raw({ type: () => true, limit: '10mb' });
+	// Under Vercel's 4.5 MB function body cap, so local and hosted refuse the same files.
+	const upload = express.raw({ type: () => true, limit: '4mb' });
 
 	// Probes use /health (checks the database). /api/health is open to anyone, so it never touches the small DB pool.
 	app.get('/health', async (_req, res) => {
@@ -309,7 +319,7 @@ export function createApp(store: ReportStore = {
 		const chatBody = req.path === '/api/chat';
 		const [status, message] = error instanceof HttpError ? [error.status, error.message]
 			: error instanceof SupportInputError ? [400, error.message]
-			: parserStatus === 413 ? [413, chatBody ? 'Request body too large' : 'The file is larger than 10 MB']
+			: parserStatus === 413 ? [413, chatBody ? 'Request body too large' : 'The file is larger than 4 MB']
 			: parserStatus >= 400 && parserStatus < 500 ? [parserStatus, chatBody ? 'Invalid request body' : 'The upload could not be read']
 			: [500, 'Internal error'];
 		console.error(`request failed: ${status}`);

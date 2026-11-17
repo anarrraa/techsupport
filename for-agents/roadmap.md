@@ -778,6 +778,13 @@ Scope and reports: `plan/phase-5-hosting-auth/`. Requirements:
       Report: `plan/phase-5-hosting-auth/reports/2026-11-09-5.4a.md`.
 - [ ] 5.5 Deploy with the user's project, tenant and superadmin email; staff log in; a
       scheduled run's snapshot appears. Waits on the user.
+  - 2026-11-17: host changed to Vercel + Neon (`prd-hosting-auth.md`). Code
+    ready on `feat/vercel-hosting`: `api/index.ts`, `vercel.json`, Vertex over
+    Workload Identity Federation, `SUPPORT_REPORT_CONFIGS`, 4 MB uploads.
+    `vercel build` passes locally; the built function answers `/api/health`
+    200, `/api/monthly-report` 401, login 302 to the tenant, and refuses to
+    load without auth env. Not deployed: Neon DB, WIF pool, Entra redirect URI
+    and env vars wait on the user.
 
 ## Ticket digest line — decided 2026-11-16
 

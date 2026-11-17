@@ -181,7 +181,7 @@ test('support report uploads reject bad input with a visible reason', async () =
 		const encoded = await fetch(`${url}/api/support-reports/period?filename=jira.xlsx`, { method: 'POST', body: file, headers: { 'Content-Encoding': 'bogus' } });
 		assert.equal(encoded.status, 415);
 		assert.equal((await post(`${url}/api/support-reports/period?filename=jira.xlsx`, Buffer.alloc(0))).status, 400);
-		const big = await post(`${url}/api/support-reports/period?filename=jira.csv`, Buffer.alloc(10 * 1024 * 1024 + 1, 'a'));
+		const big = await post(`${url}/api/support-reports/period?filename=jira.csv`, Buffer.alloc(4 * 1024 * 1024 + 1, 'a'));
 		assert.equal(big.status, 413);
 		assert.ok((await big.json() as { error: string }).error);
 	});

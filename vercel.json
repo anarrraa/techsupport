@@ -1,0 +1,14 @@
+{
+	"$schema": "https://openapi.vercel.sh/vercel.json",
+	"framework": null,
+	"installCommand": "npm ci && npm ci --prefix frontend",
+	"buildCommand": "npm run build --prefix frontend",
+	"outputDirectory": "frontend/dist",
+	"functions": {
+		"api/index.ts": { "includeFiles": "assets/fonts/**", "maxDuration": 60 }
+	},
+	"rewrites": [
+		{ "source": "/api/(.*)", "destination": "/api" },
+		{ "source": "/(.*)", "destination": "/index.html" }
+	]
+}
