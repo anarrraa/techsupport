@@ -783,8 +783,16 @@ Scope and reports: `plan/phase-5-hosting-auth/`. Requirements:
     Workload Identity Federation, `SUPPORT_REPORT_CONFIGS`, 4 MB uploads.
     `vercel build` passes locally; the built function answers `/api/health`
     200, `/api/monthly-report` 401, login 302 to the tenant, and refuses to
-    load without auth env. Not deployed: Neon DB, WIF pool, Entra redirect URI
-    and env vars wait on the user.
+    load without auth env.
+  - 2026-11-17 deployed: https://techsupport-dashboard-zeta.vercel.app
+    (`techsupport-dashboard.vercel.app` belongs to someone else). Neon free,
+    `sin1`, schema pushed, 279 docs → 2762 chunks indexed. WIF pool `vercel`
+    → `docs-chat-vercel` SA verified with a real embed call. Login reuses the
+    `SLA Reminder Bot` app registration (no new app). `/api/health` 200,
+    `/api/monthly-report` 401, login 302 to the tenant. GitHub secret
+    `DATABASE_URL` set for scheduled capture. Open: system admin adds Web
+    redirect URI `https://techsupport-dashboard-zeta.vercel.app/api/auth/callback`
+    to that app; then a staff login and a captured snapshot close 5.5.
 
 ## Ticket digest line — decided 2026-11-16
 

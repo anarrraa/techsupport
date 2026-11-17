@@ -104,3 +104,8 @@
 - Support report client configs (signer phones, not in git) come from `SUPPORT_REPORT_CONFIGS` JSON on Vercel; files locally.
 - Upload cap 10 MB → 4 MB (Vercel body limit 4.5 MB).
 - `Dockerfile`/`.dockerignore` are now unused; deleting them waits for the user's OK.
+- Deployed 2026-11-17 to the user's personal Vercel scope (hobby): https://techsupport-dashboard-zeta.vercel.app.
+  Login reuses the `SLA Reminder Bot` Entra app (client id/secret = bot's); the system admin owns it and must add the
+  Web redirect URI. The user has no Entra/Teams admin rights.
+- The user's global npm has `legacy-peer-deps=true`, which strips peer deps from `package-lock.json` and breaks
+  `npm ci` on Vercel. Install with `--legacy-peer-deps=false` in this repo.
