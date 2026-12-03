@@ -182,6 +182,15 @@ Checks after the fixes: root `npm test` 247 pass / 0 fail / 3 skipped, typecheck
 `npm test` 27 pass, typecheck and build exit 0. The local dev database got the column rename in a new empty
 database (`techsupport_fix`), since Prisma refuses the destructive push without the user's consent.
 
-## Next
+## Deployed (2026-12-03 15:50, user: "prod deer vercel batnii ajildag bolgood push")
 
-Neon needs `prisma db push` for `SupportReportFile` before deploy. Then a staff review of a real selected period.
+- Neon: `prisma migrate diff` showed only three new tables (`ReminderSpace`, `ReminderDelivery`, `SupportReportFile`)
+  and their indexes, no drops; `prisma db push` applied them.
+- Vercel production env added: `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN` (from the local `.env`, piped, never
+  printed) and `SUPPORT_REPORT_CONFIGS` (`{"dc": …}` from the gitignored config).
+- Commit `188e934` pushed to `origin/feat/vercel-hosting`; `vercel deploy --prod` → `techsupport-dashboard-7v7socl51`,
+  Ready, aliased to https://techsupport-dashboard-zeta.vercel.app.
+- Checked without a session: `/api/health` 200, `/support-reports` 200 with the new bundle, `/api/support-reports/configs`
+  and `/files` 401, cross-origin POST 401.
+- Not verified: a signed-in Jira pull, PDF render (logo bundled via `includeFiles: assets/**`) and save on prod. The
+  agent has no staff session; a staff click-through is the remaining check.
