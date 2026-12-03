@@ -122,6 +122,21 @@ The monthly internal reporting experience is also authorized in
 Client access, authentication deployment, live ownership/operations telemetry,
 and model summaries remain separate scope.
 
+Private outbound Teams message history was explicitly authorized on 2026-11-17
+in `for-agents/prd-reminder-message-history.md` and `for-agents/roadmap.md`.
+`ReminderDelivery` may store exact rendered message contents and directory
+recipients in the private database. Dry-run writes no message history; public
+logs and model input remain aggregate-only. The history is best effort and does
+not replace escalation state, Jira authority, or prove that a person read a
+message. A history UI/API and deployment remain separate work.
+
+Three private reminder configuration drafts (DC, SHT, APUT) were authorized on
+2026-11-17 in `for-agents/prd-reminder-spaces.md`. `src/spaces/` stays
+framework-free. Only the superadmin may read/edit the private draft directory.
+Draft saves do not change production delivery or application login membership.
+The user will supply contracts for the per-project SLA matrices; do not infer
+SHT/APUT thresholds from DC or enable delivery before the documented review gates.
+
 These invariants apply to that code in addition to the ones above:
 
 - Never hardcode or guess an escalation contact (L2-L5). Resolve every

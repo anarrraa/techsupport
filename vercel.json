@@ -5,7 +5,7 @@
 	"buildCommand": "npm run build --prefix frontend",
 	"outputDirectory": "frontend/dist",
 	"functions": {
-		"api/index.ts": { "includeFiles": "assets/fonts/**", "maxDuration": 60 }
+		"api/index.ts": { "includeFiles": "assets/**", "maxDuration": 60 }
 	},
 	"rewrites": [
 		{ "source": "/api/(.*)", "destination": "/api" },

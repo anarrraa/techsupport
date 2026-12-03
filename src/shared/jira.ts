@@ -176,10 +176,12 @@ function buildTicketUrl(baseUrl: URL, issueKey: string): string {
 	return destination;
 }
 
-async function fetchIssuePages(
+/** Raw issues for `config.jql` with the given fields, paginated within the configured bounds. */
+export async function fetchIssuePages(
 	config: JiraConfig,
-	fetchImpl: Fetch,
+	fetchImpl: Fetch = fetch,
 	sleep?: Sleep,
+	fields = ['summary', 'status', 'priority', 'assignee', 'comment', config.participantsField],
 ): Promise<{ values: JiraIssue[]; truncated: boolean }> {
 	const values: JiraIssue[] = [];
 	let nextPageToken: string | undefined;
@@ -202,7 +204,7 @@ async function fetchIssuePages(
 				body: JSON.stringify({
 					jql: config.jql,
 					maxResults,
-					fields: ['summary', 'status', 'priority', 'assignee', 'comment', config.participantsField],
+					fields,
 					...(nextPageToken ? { nextPageToken } : {}),
 				}),
 			},
@@ -354,7 +356,7 @@ interface JiraUser {
 	accountType?: string;
 }
 
-interface JiraIssue {
+export interface JiraIssue {
 	key: string;
 	fields: {
 		summary?: string;

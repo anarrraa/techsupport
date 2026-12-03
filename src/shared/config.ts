@@ -119,6 +119,31 @@ export function loadTeamsBotConfig(env: NodeJS.ProcessEnv = process.env): TeamsB
 	return loadBotConfig(env, loadHttpConfig(env), false);
 }
 
+/** Jira on its own, for the dashboard's support report pull, which runs its own JQL. */
+export function loadJiraConfig(
+	env: NodeJS.ProcessEnv = process.env,
+	http = loadHttpConfig(env),
+	jql = env.JIRA_JQL?.trim() || DEFAULT_JQL,
+): JiraConfig {
+	return {
+		baseUrl: httpsUrl(env, 'JIRA_BASE_URL').replace(/\/$/, ''),
+		email: required(env, 'JIRA_EMAIL'),
+		apiToken: required(env, 'JIRA_API_TOKEN'),
+		jql,
+		pageSize: integer(env, 'JIRA_PAGE_SIZE', 50, 1, 100),
+		maxResults: integer(env, 'JIRA_MAX_RESULTS', 500, 1, 5_000),
+		maxSearchPages: integer(env, 'JIRA_MAX_SEARCH_PAGES', 100, 1, 1_000),
+		slaPageSize: integer(env, 'JIRA_SLA_PAGE_SIZE', 50, 1, 100),
+		maxSlaPages: integer(env, 'JIRA_MAX_SLA_PAGES', 10, 1, 100),
+		slaConcurrency: integer(env, 'JIRA_SLA_CONCURRENCY', 5, 1, 20),
+		firstResponseSlaName:
+			env.JIRA_FIRST_RESPONSE_SLA_NAME?.trim() || 'Time To First Response',
+		resolutionSlaName: env.JIRA_RESOLUTION_SLA_NAME?.trim() || 'Time to resolution',
+		participantsField: env.JIRA_PARTICIPANTS_FIELD?.trim() || 'customfield_10065',
+		http,
+	};
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 	const http = loadHttpConfig(env);
 	const repeatMinutes = integer(env, 'REMINDER_REPEAT_MINUTES', 60, 15, 1_440);
@@ -157,23 +182,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 
 	return {
 		http,
-		jira: {
-			baseUrl: httpsUrl(env, 'JIRA_BASE_URL').replace(/\/$/, ''),
-			email: required(env, 'JIRA_EMAIL'),
-			apiToken: required(env, 'JIRA_API_TOKEN'),
-			jql: jql || DEFAULT_JQL,
-			pageSize: integer(env, 'JIRA_PAGE_SIZE', 50, 1, 100),
-			maxResults: integer(env, 'JIRA_MAX_RESULTS', 500, 1, 5_000),
-			maxSearchPages: integer(env, 'JIRA_MAX_SEARCH_PAGES', 100, 1, 1_000),
-			slaPageSize: integer(env, 'JIRA_SLA_PAGE_SIZE', 50, 1, 100),
-			maxSlaPages: integer(env, 'JIRA_MAX_SLA_PAGES', 10, 1, 100),
-			slaConcurrency: integer(env, 'JIRA_SLA_CONCURRENCY', 5, 1, 20),
-			firstResponseSlaName:
-				env.JIRA_FIRST_RESPONSE_SLA_NAME?.trim() || 'Time To First Response',
-			resolutionSlaName: env.JIRA_RESOLUTION_SLA_NAME?.trim() || 'Time to resolution',
-			participantsField: env.JIRA_PARTICIPANTS_FIELD?.trim() || 'customfield_10065',
-			http,
-		},
+		jira: loadJiraConfig(env, http, jql || DEFAULT_JQL),
 		teamsWebhookUrl,
 		bot,
 		escalation: {

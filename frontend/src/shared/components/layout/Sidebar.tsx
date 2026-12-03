@@ -1,4 +1,4 @@
-import { BarChart3, FileText, LayoutDashboard, MessageSquare, Users, X } from "lucide-react";
+import { BarChart3, FileText, FolderCog, FolderOpen, LayoutDashboard, MessageSquare, Users, X } from "lucide-react";
 import { useEffect, useRef, type RefObject } from "react";
 import { NavLink } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,9 @@ import { cn } from "@/lib/utils";
 const links = [
   { to: "/dashboard", key: "nav.dashboard", icon: LayoutDashboard },
   { to: "/reports", key: "nav.reports", icon: FileText },
+  { to: "/support-reports", key: "nav.supportReports", icon: FolderOpen },
   { to: "/teams", key: "nav.teams", icon: Users },
+  { to: "/spaces", key: "nav.spaces", icon: FolderCog },
   { to: "/admin-chat", key: "nav.adminChat", icon: MessageSquare },
 ] as const;
 

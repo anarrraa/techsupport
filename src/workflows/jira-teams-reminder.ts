@@ -1,5 +1,6 @@
 import { defineWorkflow } from '@flue/runtime';
 import * as v from 'valibot';
+import { randomUUID } from 'node:crypto';
 import reminderWriter from '../agents/reminder-writer.ts';
 import { generateReminderIntro } from '../reminder/reminder-intro.ts';
 import { loadConfig, type AppConfig } from '../shared/config.ts';
@@ -25,6 +26,7 @@ import {
 import { elapsedSinceRaisedMinutes, selectReminderTickets } from '../reminder/sla.ts';
 import { createBotSender, TeamsDeliveryError } from '../shared/teams-bot.ts';
 import { postToChannel } from '../shared/teams-webhook.ts';
+import { MAX_MESSAGE_HISTORY_RECORDS, ticketKeysForMessage, type MessageDeliveryRecord } from '../reminder/message-history.ts';
 
 export interface JiraTeamsReminderOutput {
 	scanned: number;
@@ -47,6 +49,7 @@ interface WorkflowDependencies {
 	writeEscalationState: typeof writeEscalationState;
 	createBotSender: typeof createBotSender;
 	captureSnapshot: (tickets: JiraTicket[], capturedAt: Date) => Promise<unknown>;
+	captureMessageDeliveries: (records: MessageDeliveryRecord[]) => Promise<unknown>;
 }
 
 interface RunJiraTeamsReminderOptions {
@@ -65,6 +68,15 @@ const defaultDependencies: WorkflowDependencies = {
 	readEscalationState,
 	writeEscalationState,
 	createBotSender,
+	captureMessageDeliveries: async (records) => {
+		if (!process.env.DATABASE_URL) return;
+		const { captureMessageDeliveries, disconnect } = await import('../backend/db.ts');
+		try {
+			await captureMessageDeliveries(records);
+		} finally {
+			await disconnect();
+		}
+	},
 	// Opt-in by DATABASE_URL, and loaded lazily so a run without a database never
 	// touches Prisma (for-agents/prd-monthly-dashboard.md).
 	captureSnapshot: async (tickets, capturedAt) => {
@@ -105,8 +117,43 @@ export default defineWorkflow({
 export async function runJiraTeamsReminder(
 	options: RunJiraTeamsReminderOptions,
 ): Promise<JiraTeamsReminderOutput> {
-	const { config, log, generateIntro } = options;
 	const dependencies = { ...defaultDependencies, ...options.dependencies };
+	const runId = randomUUID();
+	const history: MessageDeliveryRecord[] = [];
+	let overflowed = false;
+	const recordDelivery = (record: MessageDeliveryRecord) => {
+		if (history.length >= MAX_MESSAGE_HISTORY_RECORDS) {
+			overflowed = true;
+			return;
+		}
+		history.push(record);
+	};
+	try {
+		return await runWithHistory(options, dependencies, runId, recordDelivery);
+	} finally {
+		// Preserve successful chunks even if a later send or escalation-state write
+		// throws. History failure must never change the reminder's result or retry it.
+		if (!options.config.reminder.dryRun && history.length > 0) {
+			if (overflowed) {
+				options.log.warn('Message history exceeded the run limit; history not saved');
+			} else {
+				try {
+					await dependencies.captureMessageDeliveries(history);
+				} catch {
+					options.log.warn('Message history persistence failed; reminders unaffected');
+				}
+			}
+		}
+	}
+}
+
+async function runWithHistory(
+	options: RunJiraTeamsReminderOptions,
+	dependencies: WorkflowDependencies,
+	runId: string,
+	recordDelivery: (record: MessageDeliveryRecord) => void,
+): Promise<JiraTeamsReminderOutput> {
+	const { config, log, generateIntro } = options;
 	const jira = await dependencies.fetchTickets(config.jira);
 	const now = options.now ?? new Date();
 	const selection = selectReminderTickets(
@@ -161,7 +208,7 @@ export async function runJiraTeamsReminder(
 	const mayDeliver = window.deliver || config.reminder.dryRun;
 
 	let messages: string[] = [];
-	if (mayDeliver && selection.due.length > 0 && config.teamsWebhookUrl) {
+	if (mayDeliver && !config.reminder.escalationSeedOnly && selection.due.length > 0 && config.teamsWebhookUrl) {
 		const intro = await generateReminderIntro({
 			ticketCount: selection.due.length,
 			developerCount,
@@ -182,9 +229,21 @@ export async function runJiraTeamsReminder(
 		if (!config.reminder.dryRun) {
 			let delivered = 0;
 			try {
-				for (const message of messages) {
-					await dependencies.postToChannel(message, config.teamsWebhookUrl, config.http);
-					delivered += 1;
+				for (const [chunkIndex, messageText] of messages.entries()) {
+					const attemptedAt = new Date();
+					let status: MessageDeliveryRecord['status'] = 'failed';
+					try {
+						await dependencies.postToChannel(messageText, config.teamsWebhookUrl, config.http);
+						delivered += 1;
+						status = 'delivered';
+					} finally {
+						recordDelivery({
+							runId, attemptedAt, transport: 'channel', recipientName: null, recipientObjectId: null,
+							kind: 'first-response', level: null, ticketKeys: ticketKeysForMessage(messageText, selection.due),
+							messageText, status, failureReason: status === 'failed' ? 'channel-error' : null,
+							chunkIndex, chunkCount: messages.length,
+						});
+					}
 				}
 			} finally {
 				// Reported even when a send throws, so a partial delivery is visible.
@@ -205,6 +264,8 @@ export async function runJiraTeamsReminder(
 			withoutParticipants: jira.withoutParticipants,
 			due: selection.due,
 			now,
+			runId,
+			recordDelivery,
 		})
 		: { directMessageCount: 0, escalationCount: 0 };
 
@@ -221,6 +282,8 @@ export async function runJiraTeamsReminder(
 }
 
 interface BotDeliveryInput {
+	runId: string;
+	recordDelivery: (record: MessageDeliveryRecord) => void;
 	config: AppConfig;
 	dependencies: WorkflowDependencies;
 	journal: RunJournal;
@@ -240,7 +303,7 @@ interface BotDeliveryInput {
 async function runBotDelivery(
 	input: BotDeliveryInput,
 ): Promise<{ directMessageCount: number; escalationCount: number }> {
-	const { config, dependencies, journal, tickets, due, now } = input;
+	const { config, dependencies, journal, tickets, due, now, runId, recordDelivery } = input;
 	if (!config.bot) return { directMessageCount: 0, escalationCount: 0 };
 	if (tickets.length > 0 && input.withoutResolutionSla === tickets.length) {
 		throw new Error(
@@ -326,9 +389,27 @@ async function runBotDelivery(
 	try {
 		for (const planned of plan.messages) {
 			try {
-				for (const text of planned.messages) {
-					await sender.send({ entraObjectId: planned.entraObjectId, text });
-					delivered += 1;
+				for (const [chunkIndex, messageText] of planned.messages.entries()) {
+					const attemptedAt = new Date();
+					try {
+						await sender.send({ entraObjectId: planned.entraObjectId, text: messageText });
+						delivered += 1;
+					} catch (error) {
+						recordDelivery({
+							runId, attemptedAt, transport: 'bot', recipientName: planned.recipientName,
+							recipientObjectId: planned.entraObjectId, kind: planned.kind, level: planned.level,
+							ticketKeys: planned.ticketKeysByMessage[chunkIndex] ?? [], messageText,
+							status: 'failed', failureReason: error instanceof TeamsDeliveryError ? error.reason : 'other',
+							chunkIndex, chunkCount: planned.messages.length,
+						});
+						throw error;
+					}
+					recordDelivery({
+						runId, attemptedAt, transport: 'bot', recipientName: planned.recipientName,
+						recipientObjectId: planned.entraObjectId, kind: planned.kind, level: planned.level,
+						ticketKeys: planned.ticketKeysByMessage[chunkIndex] ?? [], messageText,
+						status: 'delivered', failureReason: null, chunkIndex, chunkCount: planned.messages.length,
+					});
 				}
 				for (const record of planned.records) delivered_.add(record.ticketKey);
 			} catch (error) {

@@ -21,6 +21,9 @@ consult the roadmap and code for current status.
 | [brd-teams-bot-escalation.md](brd-teams-bot-escalation.md) | Bot business decisions |
 | [prd-teams-bot-escalation.md](prd-teams-bot-escalation.md) | Bot and escalation requirements |
 | [prd-monthly-dashboard.md](prd-monthly-dashboard.md) | Approved monthly snapshot/report scope |
+| [prd-reminder-message-history.md](prd-reminder-message-history.md) | Authorized private storage of outbound Teams message contents and recipients |
+| [prd-reminder-spaces.md](prd-reminder-spaces.md) | Three private reminder configuration drafts; contract review and delivery cutover gates |
+| [proposal-jql-statistics.md](proposal-jql-statistics.md) | Proposed named query catalogs and per-person SLA/comment statistics; definitions and data scope still pending |
 | [prd-docs-chat.md](prd-docs-chat.md) | Documentation chat (pgvector RAG, Vertex) |
 | [prd-hosting-auth.md](prd-hosting-auth.md) | Cloud Run hosting and Entra staff login |
 | [plan/](plan/README.md) | Per-phase scope and agent completion reports |

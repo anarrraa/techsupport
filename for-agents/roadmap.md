@@ -1,6 +1,6 @@
 # MVP completion roadmap
 
-Last reviewed: 2026-11-16
+Last reviewed: 2026-11-17
 
 ## Goal
 
@@ -77,13 +77,13 @@ Open decisions (record answers here):
 
 | Check | Status | Evidence |
 | --- | --- | --- |
-| Toolchain matches pins | Pass | `scripts/verify-toolchain.mjs` exit 0 with Node 22.19.0 and npm 10.9.3 on 2026-08-20 |
+| Toolchain matches pins | Pass | `scripts/verify-toolchain.mjs` exit 0 with Node 22.19.0 and npm 10.9.3 on 2026-11-17 |
 | Clean local install | Pass | `npm ci` installed 337 packages on 2026-08-20 |
-| Unit tests | Pass | `npm test`: 209 tests, 208 passed, 0 failed, 1 opt-in database check skipped on 2026-11-16 on `main` (`d07445a` + the team-list change, 5.4a); typecheck and build exit 0; on 2026-11-09 frontend 22 passed. The database check last passed against disposable PostgreSQL 16 on 2026-11-04 |
+| Unit tests | Pass | 2026-11-17 uncommitted space drafts plus existing message-history work: `TEST_DATABASE_URL=<disposable> npm test`, 243 passed, 0 failed/skipped, including space concurrency, snapshot and message-history PostgreSQL checks. Node 22.19.0 / npm 10.9.3; root/frontend typecheck and build exit 0; frontend 25 passed. [Space report](plan/phase-9-reminder-spaces/reports/2026-11-17-9.1.md), [message-history report](plan/phase-8-message-history/reports/2026-11-17-8.2.md) |
 | Container + auth (local) | Pass | 2026-11-08 after the phase 5 review: `docker build` (node 22.19.0-slim, user `node`; Node < 22.18 fails the build); with a throwaway pgvector DB and fake auth env `/api/health` 200 (no DB), `/health` 200, `/api/monthly-report` and `/api/reports/2026-10` 401 without cookie, `/dashboard` 200, same-origin POST logout clears the cookie, cross-site 403; no auth env on `0.0.0.0` → exit 1. Root tests 207/206/1 skip, frontend 21. Not deployed; no real Entra login yet (5.5) |
 | Docs chat live (Vertex + pgvector) | Pass with one miss | 2026-11-06: real `documents/` indexed into a throwaway pgvector DB with the user's GCP project (gcloud default); 6/7 known questions answered and cited correctly; logs counts-only. Re-checked after the review fixes the same day: index 2762 new then 0, 2 answers cited, no-answer question returned empty sources. Not yet on a shared database |
-| Type checking | Pass | `npm run typecheck` exit 0 (root and frontend) on 2026-11-06 after the phase 3 review fixes |
-| Production build | Pass | `npm run build` produced `dist/server.mjs` on 2026-11-06; frontend `npm run build` exit 0 the same day |
+| Type checking | Pass | Root and frontend `npm run typecheck` exit 0 on 2026-11-17 after space drafts and existing message-history changes, pinned Node 22.19.0 / npm 10.9.3 |
+| Production build | Pass | Root `npm run build` produced `dist/server.mjs`; frontend build exit 0 on 2026-11-17 after space drafts and existing message-history changes, pinned toolchain. Existing frontend large-chunk advisory; not deployment evidence |
 | GitHub CI | Pass on `main` | 2026-11-16: run [42498322105](https://github.com/anarrraa/techsupport/actions/runs/42498322105) on `02c38bd` (push, 2026-11-08) passed; the lockfile fix `a469bdb` is on `main`. Before: [42360929976](https://github.com/anarrraa/techsupport/actions/runs/42360929976) on `a9cffcf` failed at `npm ci` (lockfile missing `react@19.3.1`, `react-dom@19.3.1`, `scheduler@0.28.0`) |
 | **Deployed to `main`** | Pass | PR #2 merged an earlier snapshot 2026-09-08 03:35 UTC; PR #3 merged the remaining 18 commits at 08:15 UTC. `main` now carries the twice-daily schedule, participant routing, and the trace tool |
 | Escalation state seeded in the Actions cache | Pass | Run `34203911077` (`seed_only=true`) wrote the directory from the secret, recorded 7 crossed levels (L2:2 L3:3 L5:2), delivered **0** messages, and saved `escalation-state-34203911077` |
@@ -711,6 +711,17 @@ User explicitly prioritized this ahead of remaining MVP acceptance. Requirements
       on upload with the buttons disabled.
       Not yet run against a real client export through the UI.
 - [ ] Confirm `Time to first response` export format with a real sample.
+- [x] Pull the period from Jira as a prefilled workbook (user request 2026-12-03, replaces hand-editing filter 10996):
+      `GET /api/support-reports/jira?config&from&to` → `.xlsx` with Jira columns filled and the manual columns empty;
+      staff fill it and upload it through the existing form. A ticket resolved after the period now counts as open.
+      Evidence 2026-12-03: [report](plan/phase-6-reporting-acceptance/reports/2026-12-03-support-jira-pull.md).
+      Jira's `Time to first response` SLA averages 24–39 h for Sept defects vs 20 min in the signed PDFs, so it is
+      not mapped; the staff's source for that figure is open.
+      Review 2026-12-03: [changes requested](plan/phase-6-reporting-acceptance/reports/2026-12-03-support-report-review.md).
+      Disposable PostgreSQL lifecycle passes; root 247/247 tests, frontend 25/25, both typecheck/build pass.
+      Five findings remain open: selected-period overwrite on upload, stale replaced-PDF viewer,
+      cross-origin persistent writes, omitted chart categories, and Jira failures misclassified as staff login failures.
+      This review does not close staff sign-off or production acceptance.
 
 ## Restructure + documentation chat — authorized 2026-11-06
 
@@ -806,7 +817,49 @@ comments to Gemini, which `AGENTS.md` forbids.
       does. Dead `src/escalation/ticket-digest.ts` removed.
       Report: `plan/phase-1-mvp-acceptance/reports/2026-11-16-digest-line.md`.
 
-## Post-MVP direction
+## Teams message history — authorized 2026-11-17
+
+Requirements: [prd-reminder-message-history.md](prd-reminder-message-history.md).
+The user explicitly requested storing message contents to identify who received
+which requests. This adds private delivery history, not an exactly-once ledger.
+
+- [x] Store attempted channel/bot message chunks with recipient, exact text,
+      included requests, attempt time and delivered/failed result; preserve
+      dry-run privacy and isolate database failures from reminder delivery.
+      Local implementation 2026-11-17; no production deployment.
+      [Report](plan/phase-8-message-history/reports/2026-11-17-8.1.md).
+- [x] Verify schema, storage and recipient lookup against disposable PostgreSQL
+      and pass repository test/typecheck/build commands.
+      Node 22.19.0 / npm 10.9.3: 226 tests passed, none failed/skipped,
+      including both opt-in PostgreSQL checks; typecheck/build exit 0.
+      [Report](plan/phase-8-message-history/reports/2026-11-17-8.2.md).
+- [ ] Apply the additive schema to the configured database and observe a real
+      scheduled delivery being stored (external; no live send authorized here).
+
+## Reminder space configuration — authorized 2026-11-17
+
+The user requested DC, Shunkhlai (SHT), and APU (APUT) spaces with independent
+queries and people, and will supply their contracts for SLA matrix extraction.
+Requirements: [prd-reminder-spaces.md](prd-reminder-spaces.md). Phase scope:
+[phase-9-reminder-spaces](plan/phase-9-reminder-spaces/README.md).
+
+- [x] 9.1 Private configuration drafts: three spaces, bounded validation,
+      superadmin-only read/write API, revision conflicts, and MN/EN setup UI.
+      Saving must not change the scheduled reminder or send Teams messages.
+      Locally verified with disposable PostgreSQL; not deployed. Report:
+      [9.1](plan/phase-9-reminder-spaces/reports/2026-11-17-9.1.md).
+- [ ] 9.2 Extract and review the three supplied contracts in `sla-matrix.md`;
+      record missing terms explicitly. Waiting for the user's contract files.
+- [ ] 9.3 Validate live JQL/JSM metrics and supplied identities; integrate
+      scheduled configuration reads, deduplicate scopes, seed new backlog and
+      stage activation. Depends on 9.2; not authorized as a live send by 9.1.
+
+The user's proposed named query catalog and detailed per-person SLA/comment
+statistics are recorded in [proposal-jql-statistics.md](proposal-jql-statistics.md).
+Collection, historical attribution, data retention and statistics access rules
+still require a separate PRD before implementation.
+
+## Post-MVP direction (historical scope boundary)
 
 The Tech Success dashboard, Microsoft Entra group authorization, durable
 notification ledger, personal Teams bot messages, read receipts, acknowledgements,

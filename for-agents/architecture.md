@@ -1,7 +1,9 @@
 # Architecture
 
-One Flue workflow, run by GitHub Actions twice a working day. No server, no DB.
-The only persisted state is the escalation state file (see [data.md](data.md)).
+One Flue workflow, run by GitHub Actions twice a working day. Escalation routing
+uses the cached state file; optional PostgreSQL stores SLA snapshots and private
+Teams message history. The separate Express backend serves internal reporting
+and documentation chat (see [data.md](data.md)).
 
 ## Run flow — `runJiraTeamsReminder` (`src/workflows/jira-teams-reminder.ts`)
 
@@ -27,6 +29,7 @@ flowchart TD
 | DM planning (recipients, allowlist, chunks) | `src/escalation/direct-messages.ts` |
 | DM send (token, Graph install, Bot Connector) | `src/shared/teams-bot.ts` |
 | Run journal (counts-only CI log) | `src/reminder/run-journal.ts` |
+| Private attempted-message history (flushed even on failure) | workflow `finally` → `src/backend/db.ts` `captureMessageDeliveries` |
 
 ## Modules
 

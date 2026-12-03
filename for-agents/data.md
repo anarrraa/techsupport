@@ -1,5 +1,24 @@
 # Data and external APIs
 
+## Private reminder space drafts
+
+`ReminderSpace` stores DC, SHT, and APUT configuration separately: name, full
+draft JQL, `people`/`contacts` JSON, optional on-call handle, revision, and last
+saved time. `src/spaces/spaces.ts` validates all settings; `src/backend/db.ts`
+contains the Prisma adapter. At most three rows are read. Defaults are returned
+only after a successful database read and never seeded by GET.
+
+People hold a space-local handle, name, optional email, Jira account id and
+Entra object id. L2-L5/on-call reference those handles. These are private
+identity values, not repository fixtures or log fields. A maximum of 100 people
+and 4,000 JQL characters applies per draft; HTTP input is capped at 128 KB.
+Revision-conditional updates and conflict-checked creation prevent lost edits.
+
+`/api/spaces` is superadmin-only and no-store, including read requests. Draft
+membership does not grant application login. No scheduled workflow, model,
+snapshot query or export reads these settings in the first increment. Status is
+always draft/pending contract review, not production readiness.
+
 Contract values (SLA minutes, levels) are defined in
 `for-agents/sla-matrix.md`; code mirrors them in `src/escalation/escalation.ts:16-45`.
 
@@ -14,6 +33,24 @@ vector(768)`. The schema enables the pgvector `vector` extension
 (`postgresqlExtensions` preview), so the database must ship pgvector
 (`pgvector/pgvector:pg16` locally). `embedding` is `Unsupported`: read and
 written with raw SQL only. No vector index yet (sequential scan).
+
+## Private Teams message history — authorized 2026-11-17
+
+`ReminderDelivery` stores rendered outbound message text, directory recipient
+name/object ID for bot messages, per-chunk ticket keys, transport, reminder kind
+and level, attempt timestamp, per-run UUID, chunk index/count and delivered/failed
+status. A fixed failure reason is stored without provider error text. Unlike the
+monthly snapshots and unused `ChatMessage` table, this table explicitly permits
+message contents under `prd-reminder-message-history.md`. It is never used by the
+docs chat, a model, or public CI output. No new API exposes it.
+
+`captureMessageDeliveries` in `src/backend/db.ts` writes at most 10,000 records
+per run in batches of 100, with existing query timeouts. The workflow flushes in
+`finally`, so a later delivery/state failure does not discard already attempted
+chunks. Persistence is best effort; DB failures leave a fixed warning and do not
+change the reminder's result. Dry-run and seed-only never persist message history.
+Earlier deliveries cannot be backfilled as facts. Production schema application
+and observing the first scheduled record remain separate release evidence.
 
 ## Jira Cloud / JSM (basic auth: `JIRA_EMAIL` + `JIRA_API_TOKEN`)
 

@@ -109,7 +109,7 @@ export function supportErrorText(e: unknown, text: { invalid: string; tooLarge: 
   return e.status === 400 && hasReason ? `${text.invalid} ${e.message}` : text.generic;
 }
 
-export type SupportConfig = { id: string; client: string; groups: string[] };
+export type SupportConfig = { id: string; client: string; groups: string[]; jira: boolean };
 
 // 4xx bodies are our own validation messages (shown to the uploader); 5xx bodies are never echoed.
 async function supportResponse(response: Response): Promise<Response> {
@@ -128,11 +128,43 @@ export async function fetchSupportPeriod(file: File, fetcher: typeof fetch = api
   return (await supportResponse(response)).json();
 }
 
-export async function fetchSupportReport(file: File, params: Period & { config: string; group: number }, fetcher: typeof fetch = apiFetch): Promise<{ blob: Blob; filename: string }> {
+/** Renders one group's PDF; the server files it (replacing the same group and period) and returns its id. */
+export async function createSupportReport(file: File, params: Period & { config: string; group: number }, fetcher: typeof fetch = apiFetch): Promise<number> {
   const query = new URLSearchParams({ config: params.config, from: params.from, to: params.to, group: String(params.group), filename: file.name });
   const response = await supportResponse(await fetcher(`/api/support-reports?${query}`, { method: 'POST', body: file, signal: AbortSignal.timeout(60_000) }));
+  return Number(response.headers.get('X-Support-File'));
+}
+
+export type SupportFile = { id: number; config: string; client: string; group: string; from: string; to: string; filename: string; savedAt: string };
+
+/**
+ * Same-origin, so an iframe or a download link can use it directly with the session cookie. Regenerating keeps the
+ * id, so `savedAt` versions the URL: the iframe navigates to the new PDF instead of keeping the old one.
+ */
+export const supportFileUrl = ({ id, savedAt }: Pick<SupportFile, 'id' | 'savedAt'>) =>
+  `/api/support-reports/files/${id}?v=${encodeURIComponent(savedAt)}`;
+
+/** A file's months fill the period only when staff haven't picked one: the Jira pull for a quarter must stay a quarter. */
+export const periodAfterUpload = (chosen: Period, fromFile: Period): Period => (chosen.from && chosen.to ? chosen : fromFile);
+
+export async function fetchSupportFiles(fetcher: typeof fetch = apiFetch): Promise<SupportFile[]> {
+  return (await supportResponse(await fetcher('/api/support-reports/files', { signal: AbortSignal.timeout(15_000) }))).json();
+}
+
+export async function deleteSupportFile(id: number, fetcher: typeof fetch = apiFetch): Promise<void> {
+  await supportResponse(await fetcher(`/api/support-reports/files/${id}`, { method: 'DELETE', signal: AbortSignal.timeout(15_000) }));
+}
+
+/** The period's Jira tickets as an .xlsx with empty manual columns, to fill and upload back. */
+export async function fetchSupportJira(params: Period & { config: string }, fetcher: typeof fetch = apiFetch): Promise<{ blob: Blob; filename: string }> {
+  const query = new URLSearchParams({ config: params.config, from: params.from, to: params.to });
+  const response = await supportResponse(await fetcher(`/api/support-reports/jira?${query}`, { signal: AbortSignal.timeout(60_000) }));
+  return attachment(response, `jira-${params.from}.xlsx`);
+}
+
+async function attachment(response: Response, fallback: string) {
   const encoded = /filename\*=UTF-8''([^;]+)/.exec(response.headers.get('Content-Disposition') ?? '')?.[1];
-  return { blob: await response.blob(), filename: encoded ? decodeURIComponent(encoded) : `support-report-${params.group}.pdf` };
+  return { blob: await response.blob(), filename: encoded ? decodeURIComponent(encoded) : fallback };
 }
 
 export async function fetchChatClients(fetcher: typeof fetch = apiFetch): Promise<string[]> {

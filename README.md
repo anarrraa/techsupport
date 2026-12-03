@@ -142,6 +142,27 @@ Non-dry runs require an explicit, project-specific `JIRA_JQL`. The fallback quer
 is dry-run-only and scans every assigned, non-Done issue visible to the integration
 account.
 
+## Reminder spaces (configuration drafts)
+
+The admin can open **Spaces** (`/spaces`) to configure DC, Shunkhlai (SHT),
+and APU (APUT) independently: JQL, people, L2-L5 contacts, and an optional
+on-call contact. Settings are stored privately in PostgreSQL. The first view
+shows suggested, unsaved queries; use **Save draft** to persist each space.
+Adding a person here does not grant application login (the Team page controls
+that separately). Incomplete Jira/Entra identities may be saved in a draft.
+
+These settings are not yet read by the scheduled workflow. Saving sends no
+messages and leaves the existing env-based query and escalation directory in
+effect. Contract review, verified identities/JSM metrics and backlog seeding
+precede activation; see [the space requirements](for-agents/prd-reminder-spaces.md).
+
+The API uses `GET /api/spaces` and `PUT /api/spaces/:id`. Reads and writes are
+superadmin-only (developer-admin on loopback without auth), responses are not
+cacheable, and saves require the last-read revision to prevent lost edits.
+Use `npm run db:generate` and apply the additive Prisma schema to your intended
+development database before using this feature. No production schema or app
+deployment is implied by a local build.
+
 ## Personal Teams bot
 
 Microsoft Graph cannot post the message: `POST /chats/{id}/messages` has no
@@ -314,6 +335,22 @@ npm run verify:bot -- <entra-object-id>
 
 Set `REMINDER_DRY_RUN=true` to execute Jira/SLA selection without posting to
 Teams. Dry-run logs counts only and does not log ticket content.
+
+## Teams message history
+
+With `DATABASE_URL` configured and the schema applied (`npm run db:push`), live
+reminder runs store each attempted outbound message chunk in `ReminderDelivery`:
+the exact text, directory recipient name/object ID (bot), included ticket keys,
+kind/level, attempt time, per-run ID, chunk position and delivered/failed result.
+Successful delivery means Teams accepted it, not that it was read. History is
+private database data; no new history API or UI is exposed.
+
+Dry-runs, seed-only runs and withheld/unattempted messages create no history.
+Database history failures warn without message contents and do not change
+delivery. Writes are best effort, limited to 10,000 records per run and batches
+of 100 with the existing database timeouts; history cannot recover sends made
+before this feature. Existing snapshots and escalation state keep their own
+semantics. Requirements: [message history PRD](for-agents/prd-reminder-message-history.md).
 
 ## Monthly dashboard backend
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildSupportReport, suggestPeriod, type ClientConfig, type Row } from '../../src/support-report/support-report.ts';
+import { issueRow, periodJql } from '../../src/support-report/jira-rows.ts';
 
 const SEPT = { from: '2026-09', to: '2026-09' };
 
@@ -121,9 +122,10 @@ test('resolution counts resolved tickets in the period and lists the open ones',
 		row({ 'Issue key': 'O1', Status: 'Open', 'Resolved at': null }),
 		row({ 'Issue key': 'O2', Status: 'In Progress', 'Resolved at': '' }),
 		row({ 'Issue key': 'R2' }),
+		row({ 'Issue key': 'LATE', 'Resolved at': new Date('2026-10-01T00:05:00Z') }),
 	], CONFIG, SEPT);
 	assert.equal(report.resolved, 2);
-	assert.deepEqual(report.openTickets.map((t) => t['Issue key']), ['O1', 'O2']);
+	assert.deepEqual(report.openTickets.map((t) => t['Issue key']), ['O1', 'O2', 'LATE']);
 });
 
 test('first response average comes only from the Jira SLA column, over defects, and is omitted when the column is absent', () => {
@@ -167,4 +169,29 @@ test('a row with anything in the Хасах column is left out of every count', 
 	];
 	const [report] = buildSupportReport(rows, CONFIG, SEPT);
 	assert.deepEqual([report.total, report.carriedOver.length, report.penalties.tickets.length], [1, 0, 0]);
+});
+
+test('Jira pulls cover the period plus tickets still open at its start, and refuse a base JQL that sorts', () => {
+	assert.equal(periodJql('project = DC', { from: '2026-11', to: '2026-12' }),
+		'(project = DC) AND created < "2027-01-01" AND (created >= "2026-11-01" OR resolved is EMPTY OR resolved >= "2026-11-01") ORDER BY key');
+	assert.throws(() => periodJql('project = DC ORDER BY created', SEPT), /ORDER BY/);
+});
+
+test('a Jira issue becomes an upload-shaped row: names for objects, Ulaanbaatar wall-clock dates, SLA minutes, empty manual columns', () => {
+	const r = issueRow({
+		key: 'DC-1',
+		fields: {
+			summary: 'Гарчиг', status: { name: 'Resolved' }, priority: { name: 'Medium' }, reporter: { displayName: 'Khaliunaa.G' },
+			created: '2026-09-21T09:35:30.368+0800', resolutiondate: '2026-10-08T01:40:37.017+0000',
+			customfield_1: { value: 'EZ Store' }, customfield_2: { requestType: { name: 'Сайжруулалт' } },
+			customfield_3: [{ name: 'Digital Concept IT' }, { name: 'Change' }], customfield_4: 12,
+			customfield_5: { completedCycles: [{ elapsedTime: { millis: 1_200_000 } }] },
+		},
+	}, { System: 'customfield_1', 'Request Type': 'customfield_2', Organizations: 'customfield_3', 'Хүн цаг': 'customfield_4', 'Time to first response': 'customfield_5' });
+	assert.deepEqual(r, {
+		'Issue key': 'DC-1', Summary: 'Гарчиг', Reporter: 'Khaliunaa.G', Assignee: null, Priority: 'Medium', Status: 'Resolved',
+		Created: new Date('2026-09-21T09:35:30.368Z'), 'Resolved at': new Date('2026-10-08T09:40:37.017Z'),
+		System: 'EZ Store', 'Request Type': 'Сайжруулалт', Organizations: 'Digital Concept IT, Change', 'Хүн цаг': 12, 'Time to first response': 20,
+		'Хэтэрсэн хоног': null, Нийт: null, Давтан: null, 'Дараах төлбөрт цаг': null, Тайлбар: null, Хасах: null,
+	});
 });

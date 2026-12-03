@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { addMember, fetchTeam, removeMember, archiveMonths, askChat, fetchChatClients, fetchMe, withLogin, authProblems, fetchReport, fetchExport, fetchSupportConfigs, fetchSupportPeriod, fetchSupportReport, loadArchive, ReportRequestError, supportErrorText } from '../../../src/shared/utils/report-requests.ts';
+import { addMember, fetchTeam, removeMember, archiveMonths, askChat, fetchChatClients, fetchMe, withLogin, authProblems, fetchReport, fetchExport, fetchSupportConfigs, fetchSupportPeriod, createSupportReport, loadArchive, periodAfterUpload, supportFileUrl, ReportRequestError, supportErrorText } from '../../../src/shared/utils/report-requests.ts';
 import type { MonthlyReport } from '../../../src/types/report.ts';
 
 test('archive reads exactly 12 UTC months newest first across a year boundary', () => {
@@ -48,14 +48,12 @@ test('support report requests send the raw file with the chosen config, period a
     calls.push({ url: String(url), init });
     if (String(url).endsWith('/configs')) return Response.json([{ id: 'demo', client: 'Demo', groups: ['A', 'B'] }]);
     if (String(url).includes('/period')) return Response.json({ from: '2026-09', to: '2026-09' });
-    return new Response('%PDF-', { headers: { 'Content-Disposition': `attachment; filename="support-report-2026-09.pdf"; filename*=UTF-8''${encodeURIComponent('Бусад 2026-09.pdf')}` } });
+    return new Response('%PDF-', { headers: { 'X-Support-File': '7' } });
   }) as typeof fetch;
   const file = new File(['x'], 'jira export.xlsx');
   assert.deepEqual(await fetchSupportConfigs(fetcher), [{ id: 'demo', client: 'Demo', groups: ['A', 'B'] }]);
   assert.deepEqual(await fetchSupportPeriod(file, fetcher), { from: '2026-09', to: '2026-09' });
-  const pdf = await fetchSupportReport(file, { config: 'demo', from: '2026-08', to: '2026-09', group: 1 }, fetcher);
-  assert.equal(pdf.filename, 'Бусад 2026-09.pdf');
-  assert.equal(await pdf.blob.text(), '%PDF-');
+  assert.equal(await createSupportReport(file, { config: 'demo', from: '2026-08', to: '2026-09', group: 1 }, fetcher), 7);
   assert.equal(calls[1].url, '/api/support-reports/period?filename=jira+export.xlsx');
   assert.equal(calls[2].url, '/api/support-reports?config=demo&from=2026-08&to=2026-09&group=1&filename=jira+export.xlsx');
   assert.equal(calls[2].init?.method, 'POST');
@@ -63,12 +61,26 @@ test('support report requests send the raw file with the chosen config, period a
   assert.ok(calls.every(c => c.init?.signal instanceof AbortSignal));
 });
 
+test('an uploaded file keeps the chosen quarter and only fills an empty period', () => {
+  const quarter = { from: '2026-07', to: '2026-09' };
+  assert.deepEqual(periodAfterUpload(quarter, { from: '2026-09', to: '2026-09' }), quarter);
+  assert.deepEqual(periodAfterUpload(quarter, { from: '2026-06', to: '2026-06' }), quarter, 'a carryover-only file');
+  assert.deepEqual(periodAfterUpload({ from: '', to: '' }, { from: '2026-09', to: '2026-09' }), { from: '2026-09', to: '2026-09' });
+});
+
+test('a regenerated PDF keeps its id but gets a new viewer URL', () => {
+  const first = supportFileUrl({ id: 3, savedAt: '2026-10-01T00:00:00.000Z' });
+  const again = supportFileUrl({ id: 3, savedAt: '2026-10-01T00:05:00.000Z' });
+  assert.notEqual(first, again);
+  assert.ok(again.startsWith('/api/support-reports/files/3?'));
+});
+
 test('support report failures carry the server reason for 4xx and hide 5xx bodies', async () => {
   const file = new File(['x'], 'a.csv');
   const bad = (async () => Response.json({ error: 'Missing required columns: System' }, { status: 400 })) as typeof fetch;
   await assert.rejects(fetchSupportPeriod(file, bad), e => e instanceof ReportRequestError && e.status === 400 && e.message === 'Missing required columns: System');
   const down = (async () => new Response('PRIVATE', { status: 500 })) as typeof fetch;
-  await assert.rejects(fetchSupportReport(file, { config: 'd', from: '2026-09', to: '2026-09', group: 0 }, down), e => e instanceof ReportRequestError && e.status === 500 && !e.message.includes('PRIVATE'));
+  await assert.rejects(createSupportReport(file, { config: 'd', from: '2026-09', to: '2026-09', group: 0 }, down), e => e instanceof ReportRequestError && e.status === 500 && !e.message.includes('PRIVATE'));
 });
 
 test('chat posts the question, locale and optional client as JSON with a timeout', async () => {

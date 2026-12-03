@@ -7,7 +7,9 @@ import { Sidebar } from "./Sidebar";
 const titles = {
   "/dashboard": "nav.dashboard",
   "/reports": "nav.reports",
+  "/support-reports": "nav.supportReports",
   "/teams": "nav.teams",
+  "/spaces": "nav.spaces",
   "/admin-chat": "nav.adminChat",
 } as const;
 

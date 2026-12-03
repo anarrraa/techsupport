@@ -23,6 +23,8 @@ export type ClientConfig = {
 	penaltyRates?: Record<string, { daily: number; contract?: string }>;
 	improvementHoursPerMonth?: number;
 	firstResponseTargetMinutes?: number;
+	/** Pull the period's tickets from Jira: base JQL (no ORDER BY) and report column → Jira field id. */
+	jira?: { jql: string; columns: Record<string, string> };
 };
 
 export type Section = { tickets: Row[]; resolved: number; open: number; hours: number; byPriority: Record<string, number>; bySystem: Record<string, number> };
@@ -40,6 +42,8 @@ export type SupportReport = {
 	resolved: number;
 	openTickets: Row[];
 	byMonth: Record<string, number>;
+	/** Tickets created per day, keyed YYYY-MM-DD. */
+	byDay: Record<string, number>;
 	bySystem: Record<string, number>;
 	byType: Record<string, number>;
 	byOrganization: Record<string, number> | null;
@@ -51,6 +55,8 @@ export type SupportReport = {
 	improvementQuota: { used: number; limit: number } | null;
 	firstResponse: { averageMinutes: number; tickets: number; targetMinutes: number | null } | null;
 };
+
+export const RESOLVED_LATER = 'Resolved after period';
 
 const REQUIRED = ['Issue key', 'Summary', 'System', 'Priority', 'Request Type', 'Status', 'Created', 'Resolved at'];
 
@@ -162,8 +168,11 @@ export function assertSupportRows(rows: Row[]): void {
 	if (badResolved) throw new SupportInputError(`Resolved at is not a date for ticket ${String(badResolved['Issue key'])}: "${String(badResolved['Resolved at'])}"`);
 }
 
-export function buildSupportReport(rows: Row[], config: ClientConfig, period: Period): SupportReport[] {
-	assertSupportRows(rows);
+export function buildSupportReport(input: Row[], config: ClientConfig, period: Period): SupportReport[] {
+	assertSupportRows(input);
+	// A ticket resolved after the period was still open at its end, however late the export was taken.
+	// Jira only has today's Status, so the PDF shows the later date instead of a misleading "Resolved".
+	const rows = input.map((r) => (month(r['Resolved at']) > period.to ? { ...r, 'Resolved at': null, [RESOLVED_LATER]: r['Resolved at'] } : r));
 	const named = new Set(config.groups.flatMap((g) => (g.systems === '*rest' ? [] : g.systems)));
 	return config.groups.map((g) => {
 		const own = rows
@@ -180,6 +189,7 @@ export function buildSupportReport(rows: Row[], config: ClientConfig, period: Pe
 			resolved: inPeriod.filter(isResolved).length,
 			openTickets: inPeriod.filter((r) => !isResolved(r)),
 			byMonth: Object.fromEntries(Object.entries(countBy(inPeriod, (r) => month(r.Created))).sort()),
+			byDay: countBy(inPeriod, (r) => (r.Created as Date).toISOString().slice(0, 10)),
 			bySystem: countBy(inPeriod, 'System'),
 			byType: countBy(inPeriod, 'Request Type'),
 			byOrganization: rows.some((r) => 'Organizations' in r) ? countBy(inPeriod, 'Organizations') : null,

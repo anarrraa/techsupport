@@ -1,6 +1,6 @@
 import type { MonthlyReport } from "@/types/report";
 
-import { askChat, fetchChatClients, fetchReport, fetchExport, fetchSupportReport } from './report-requests';
+import { askChat, fetchChatClients, fetchReport, fetchExport, fetchSupportJira } from './report-requests';
 
 export const CURRENT_MONTH = new Date().toISOString().slice(0, 7);
 
@@ -26,10 +26,9 @@ export const api = {
   getMonthlyReport: (month: string): Promise<MonthlyReport> => fetchReport(month),
   downloadPDF: (month: string) => download(month, 'pdf'),
   downloadExcel: (month: string) => download(month, 'excel'),
-  /** One group per click: each download is its own user gesture, so browsers don't block it. */
-  downloadSupportReport: async (...args: Parameters<typeof fetchSupportReport>) => {
-    const pdf = await fetchSupportReport(...args);
-    save(pdf.blob, pdf.filename);
+  downloadSupportJira: async (...args: Parameters<typeof fetchSupportJira>) => {
+    const sheet = await fetchSupportJira(...args);
+    save(sheet.blob, sheet.filename);
   },
   askChat,
   getChatClients: () => fetchChatClients(),

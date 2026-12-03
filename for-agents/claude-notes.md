@@ -109,3 +109,33 @@
   Web redirect URI. The user has no Entra/Teams admin rights.
 - The user's global npm has `legacy-peer-deps=true`, which strips peer deps from `package-lock.json` and breaks
   `npm ci` on Vercel. Install with `--legacy-peer-deps=false` in this repo.
+
+## Support report from Jira — decisions (2026-12-03)
+
+- Today staff edit the dates in Jira filter 10996 "DC Monthly" (`project = DC AND created >= … AND created <= …`), export
+  to Excel, add the manual columns by hand, then build the PDF by hand.
+- The manual columns (`Хэтэрсэн хоног`, `Дараах төлбөрт цаг`, `Давтан`, `Тайлбар`, `Хасах`, `Нийт`) stay out of Jira:
+  staff fill them in Excel and upload. No Jira custom fields, no DB overrides.
+- New step: the dashboard pulls the period from Jira (base JQL per client config + period dates) and returns a
+  prefilled `.xlsx` with the same headers the upload reads, manual columns empty. The existing upload → PDF flow is unchanged.
+- Jira field ids (zerotech, checked on DC-931): System `customfield_10210`, Request Type `customfield_10010.requestType.name`,
+  Organizations `customfield_10002`, Хүн цаг = Labor Hours `customfield_10796`, Department `customfield_10240`,
+  Time to first response `customfield_10072` (completed cycle `elapsedTime.millis`).
+- Re-pulling September 2026 gave 94 tickets (PDFs: 51 + 43 = 94), but the System field on a few tickets changed after
+  the report, and 90 are resolved now vs 74 in the report. `isResolved` only checks that `Resolved at` is a date, so
+  "resolved" must become `Resolved at` ≤ period end for a late pull to show the month-end state.
+- PDF look (user: "iim goy mash olon chart"): matches the signed samples. ZEROTECH logo on every page
+  (`assets/zerotech-logo.png`, cut from the sample PDF), bordered header table, KPI strip, two chart panels per row
+  (bars, donuts, system columns, daily trend). This replaces the earlier "bars only" ponytail.
+- A ticket resolved after the period shows the status "Дараа хаагдсан" with its real date in the resolved column.
+  Jira only gives today's Status, so the earlier version printed "Resolved" in the open list.
+- The PDF opens in an iframe (the browser's own viewer), with a separate download button. No PDF viewer library.
+- PDFs are stored (user: "pdf ee hadgalachdag folder"): Prisma `SupportReportFile` (bytes in Postgres, ~40 KB each),
+  unique per config + group + period, so regenerating from an edited workbook replaces the file. The uploaded
+  workbook is still not stored. New page `/support-reports`: 3-step generator on top, then a client → period folder
+  tree with delete, and the viewer. The old form left the Reports page. The table needs `prisma db push` on Neon
+  before deploy (not done; asks first).
+- Review fixes (same day, report `2026-12-03-support-report-review.md`): with auth on, every non-GET `/api` request must
+  carry `Origin` = `PUBLIC_URL` (one guard in the session middleware, replacing the spaces-only one). A Jira
+  `ExternalRequestError` is a 502, never a 401 that would send staff to Entra login. Chosen months survive an upload.
+  `savedAt` versions the viewer URL. Charts merge overflow rows into "+N бусад".
