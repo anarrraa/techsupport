@@ -94,7 +94,8 @@ Open decisions (record answers here):
 | Docs chat live (Vertex + pgvector) | Pass with one miss | 2026-11-06: real `documents/` indexed into a throwaway pgvector DB with the user's GCP project (gcloud default); 6/7 known questions answered and cited correctly; logs counts-only. Re-checked after the review fixes the same day: index 2762 new then 0, 2 answers cited, no-answer question returned empty sources. Not yet on a shared database |
 | Type checking | Pass | Root and frontend `npm run typecheck` exit 0 on 2026-12-04, pinned Node 22.19.0 / npm 10.9.3 |
 | Production build | Pass | Root `npm run build` produced `dist/server.mjs`; frontend build exit 0 on 2026-12-04, pinned toolchain. Frontend main JS chunk about 761 kB, with Vite's size advisory; not deployment evidence |
-| GitHub CI | Pass on `main` | 2026-11-16: run [42498322105](https://github.com/anarrraa/techsupport/actions/runs/42498322105) on `02c38bd` (push, 2026-11-08) passed; the lockfile fix `a469bdb` is on `main`. Before: [42360929976](https://github.com/anarrraa/techsupport/actions/runs/42360929976) on `a9cffcf` failed at `npm ci` (lockfile missing `react@19.3.1`, `react-dom@19.3.1`, `scheduler@0.28.0`) |
+| GitHub CI | Pass on reviewed branch | 2026-12-04: [47254911510](https://github.com/anarrraa/techsupport/actions/runs/47254911510) on `0fbc9d9` (`feat/vercel-hosting`) passed clean installs, root 269 passed / 4 opt-in DB skips, frontend 28 passed, typecheck/build. All 4 DB checks separately passed locally. Previous `main` evidence: [42498322105](https://github.com/anarrraa/techsupport/actions/runs/42498322105) |
+| Reviewed branch Vercel check | Pass | 2026-12-04: Vercel's commit status is success on `0fbc9d9`; [deployment](https://vercel.com/anartuvshinjargalne-8937s-projects/techsupport-dashboard/2a9AxpDeGBgNon2PGbDUFrJzSd7T). This does not close authenticated production or staff acceptance |
 | **Deployed to `main`** | Pass | PR #2 merged an earlier snapshot 2026-09-08 03:35 UTC; PR #3 merged the remaining 18 commits at 08:15 UTC. `main` now carries the twice-daily schedule, participant routing, and the trace tool |
 | Escalation state seeded in the Actions cache | Pass | Run `34203911077` (`seed_only=true`) wrote the directory from the secret, recorded 7 crossed levels (L2:2 L3:3 L5:2), delivered **0** messages, and saved `escalation-state-34203911077` |
 | Scheduled run verified in production | Pass | The dry-run immediately after reported `Scanned 26; 17 due, 9 not breached, 0 outside calendar, 0 awaiting window`, `0 request(s) crossed an escalation level` — the seed held — and `2 direct message(s) to 2 recipient(s)` with `11 withheld` by the rollout gate |
@@ -749,6 +750,9 @@ authorized fixes and a push of the reviewed branch. Requirements and limits:
       both typecheck/build, clean installs and zero-vulnerability audits pass.
       Disposable PostgreSQL and real loopback HTTP checks included.
       [Report](plan/phase-6-reporting-acceptance/reports/2026-12-04-project-review.md).
+- [x] Push the reviewed branch and inspect remote validation. `0fbc9d9` is on
+      `origin/feat/vercel-hosting`; [CI](https://github.com/anarrraa/techsupport/actions/runs/47254911510)
+      and Vercel checks succeeded. [Evidence](plan/phase-6-reporting-acceptance/reports/2026-12-04-project-review.md).
 - [ ] Browser/keyboard and staff acceptance of the revised UI and reports.
 - [ ] Deployment acceptance and a real scheduled message-history write from
       the scheduled branch; existing production rollout gates remain open.

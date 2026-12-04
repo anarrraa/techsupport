@@ -1,6 +1,6 @@
 # Whole-project review and fixes
 
-Date: 2026-12-04 · Agent: codex · Commit: accompanying revision
+Date: 2026-12-04 · Agent: codex · Implementation commit: `0fbc9d9`
 
 ## Asked
 
@@ -72,11 +72,13 @@ Pinned Node 22.19.0 / npm 10.9.3; `verify-toolchain.mjs` exits 0.
 | Auth/privacy boundaries | PASS | Staff/admin/anonymous route regressions, same-origin writes, dry-run side effects and aggregate-only model/log tests pass |
 | Review scope | PASS | Reminder/SLA/escalation, shared integrations, backend/auth/database, support PDFs, live/retained reports, documentation chat, frontend, configuration and CI inspected |
 | External Jira metadata | PASS | Read-only `/rest/api/3/myself`: integration timezone is Asia/Ulaanbaatar; no ticket content recorded |
+| Remote CI | PASS | [Run 47254911510](https://github.com/anarrraa/techsupport/actions/runs/47254911510) on `0fbc9d9`: clean installs, backend 269 passed / 4 opt-in DB skips, frontend 28 passed, typecheck/build passed |
+| Vercel deployment check | PASS | GitHub's Vercel status on `0fbc9d9` is success; [deployment](https://vercel.com/anartuvshinjargalne-8937s-projects/techsupport-dashboard/2a9AxpDeGBgNon2PGbDUFrJzSd7T). No new authenticated production acceptance was run |
 | Frontend bundle | WARN | Main JavaScript chunk is about 761 kB before gzip; Vite emits its existing size advisory |
 | New UI / production acceptance | WARN | No new browser visual/keyboard pass, staff report sign-off, live Teams delivery or deployment acceptance was executed in this review |
 
 Overall validation: **WARN**. Confirmed code findings above are fixed and the
-required local checks pass; external acceptance and the bundle advisory remain.
+required local/remote checks pass; external acceptance and the bundle advisory remain.
 The five blocking findings from the 2026-12-03 support-report review were already
 fixed in `188e934`; regression coverage remains passing.
 
@@ -95,10 +97,13 @@ fixed in `188e934`; regression coverage remains passing.
 - The local support-PDF configuration covers DC only. Shunkhlai/APU need their
   own client groups, Jira mapping and contract terms before PDF readiness can be
   claimed; the three-project statistics endpoint does not configure PDFs.
+- GitHub reports that the existing checkout/setup-node v4 actions use a deprecated
+  action runtime. The job succeeded; upgrade their major versions separately.
 
 ## Next
 
-Push this reviewed branch and inspect its remote CI result. Then complete a
-staff/browser acceptance pass and the existing production rollout checklist.
+The reviewed implementation was pushed and its remote CI and Vercel checks
+passed. Complete a staff/browser acceptance pass and the existing production
+rollout checklist next. The disposable review database was stopped after tests.
 Route-level lazy loading is the next proportionate bundle-size improvement;
 retained snapshot APIs remain available until removal is explicitly requested.
