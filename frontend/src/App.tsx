@@ -4,8 +4,8 @@ import { AppLayout } from "@/shared/components/layout/AppLayout";
 import { I18nProvider } from "@/shared/i18n";
 import { AdminChatPage } from "@/features/chat/AdminChatPage";
 import { DashboardPage } from "@/features/monthly-report/DashboardPage";
-import { ReportsPage } from "@/features/reports-archive/ReportsPage";
 import { SupportReportsPage } from "@/features/support-report/SupportReportsPage";
+import { ReminderHistoryPage } from "@/features/reminder-history/ReminderHistoryPage";
 import { TeamsPage } from "@/features/teams/TeamsPage";
 import { SpacesPage } from "@/features/spaces/SpacesPage";
 
@@ -17,12 +17,12 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <I18nProvider>
-        <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <BrowserRouter>
           <Routes>
             <Route element={<AppLayout />}>
               <Route path="/dashboard" element={<DashboardPage />} />
-              <Route path="/reports" element={<ReportsPage />} />
               <Route path="/support-reports" element={<SupportReportsPage />} />
+              <Route path="/reminders" element={<ReminderHistoryPage />} />
               <Route path="/teams" element={<TeamsPage />} />
               <Route path="/spaces" element={<SpacesPage />} />
               <Route path="/admin-chat" element={<AdminChatPage />} />

@@ -20,3 +20,6 @@ config/support-report/*.json
 
 # Vercel CLI link and local build output
 .vercel
+
+# Local UI screenshot may contain private reminder recipients or ticket data.
+/frontend/history.png

@@ -27,6 +27,7 @@ import { elapsedSinceRaisedMinutes, selectReminderTickets } from '../reminder/sl
 import { createBotSender, TeamsDeliveryError } from '../shared/teams-bot.ts';
 import { postToChannel } from '../shared/teams-webhook.ts';
 import { MAX_MESSAGE_HISTORY_RECORDS, ticketKeysForMessage, type MessageDeliveryRecord } from '../reminder/message-history.ts';
+import { ExternalRequestError } from '../shared/http.ts';
 
 export interface JiraTeamsReminderOutput {
 	scanned: number;
@@ -130,6 +131,10 @@ export async function runJiraTeamsReminder(
 	};
 	try {
 		return await runWithHistory(options, dependencies, runId, recordDelivery);
+	} catch (error) {
+		// Provider errors retain bodies for internal classification, never for public workflow output.
+		if (error instanceof ExternalRequestError) throw new Error(`External request failed (${error.status})`);
+		throw error;
 	} finally {
 		// Preserve successful chunks even if a later send or escalation-state write
 		// throws. History failure must never change the reminder's result or retry it.
@@ -185,12 +190,12 @@ async function runWithHistory(
 	});
 	journal.window(window);
 
-	// Additive: a dashboard outage must not cost anyone a reminder. Only the
-	// error's class is logged, never its message, which could echo row data.
+	// A dashboard outage must not cost anyone a reminder. Log fixed text only;
+	// provider error names and messages may contain private row data.
 	try {
 		await dependencies.captureSnapshot(jira.tickets, now);
-	} catch (error) {
-		log.warn(`Snapshot capture failed (${error instanceof Error ? error.name : 'unknown'}); reminders unaffected`);
+	} catch {
+		log.warn('Snapshot capture failed; reminders unaffected');
 	}
 
 	if (jira.scanned === 0) {
@@ -384,7 +389,6 @@ async function runBotDelivery(
 	// contact who never received it — losing that rung permanently.
 	const delivered_ = new Set<string>();
 	const failedTickets = new Set<string>(plan.incompleteEscalations);
-	let firstFailure: unknown;
 	let delivered = 0;
 	try {
 		for (const planned of plan.messages) {
@@ -415,7 +419,6 @@ async function runBotDelivery(
 			} catch (error) {
 				const reason = error instanceof TeamsDeliveryError ? error.reason : 'other';
 				failures[reason] = (failures[reason] ?? 0) + 1;
-				firstFailure ??= error;
 				// Any failed leg makes the whole level unrecorded, so the contact
 				// who was missed is reached next run.
 				for (const record of planned.records) failedTickets.add(record.ticketKey);
@@ -442,9 +445,7 @@ async function runBotDelivery(
 		const reasons = Object.entries(failures)
 			.map(([reason, count]) => `${reason}:${count}`)
 			.join(' ');
-		throw new Error(`All ${failed} direct-message recipient(s) failed (${reasons})`, {
-			cause: firstFailure,
-		});
+		throw new Error(`All ${failed} direct-message recipient(s) failed (${reasons})`);
 	}
 	return { directMessageCount: delivered, escalationCount: escalations.length };
 }

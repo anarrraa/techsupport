@@ -158,6 +158,25 @@ test('loopback development can configure drafts without login', async () => {
 	});
 });
 
+test('sent reminder history is admin-only, bounded and never cached', async () => {
+	const asked: Date[] = [];
+	const sent = { id: 'd1', runId: 'r1', attemptedAt: '2026-12-01T01:00:00.000Z', transport: 'bot', recipientName: 'Synthetic', recipientObjectId: null,
+		kind: 'escalation', level: 2, ticketKeys: ['DEMO-1'], messageText: 'text', status: 'delivered', failureReason: null, chunkIndex: 0, chunkCount: 1 };
+	const history = { since: async (start: Date) => { asked.push(start); return [sent]; } };
+	const application = createApp(reportStore, undefined, undefined, auth, undefined, '/nonexistent-space-test-ui', members, memorySpaces(), undefined, undefined, history);
+	await withServer(application, async base => {
+		const url = `${base}/api/reminder-deliveries`;
+		assert.equal((await fetch(url)).status, 401);
+		assert.equal((await fetch(url, { headers: { cookie: session('staff@example.test') } })).status, 403);
+		assert.equal((await fetch(`${url}?days=91`, { headers: admin })).status, 400);
+		assert.equal(asked.length, 0);
+		const ok = await fetch(`${url}?days=7`, { headers: admin });
+		assert.equal(ok.headers.get('cache-control'), 'no-store');
+		assert.deepEqual(await ok.json(), { deliveries: [sent], truncated: false });
+		assert.ok(Math.abs(Date.now() - 7 * 86_400_000 - asked[0].getTime()) < 60_000);
+	});
+});
+
 test('PostgreSQL persists three independent drafts and atomically refuses concurrent replacement', {
 	skip: !process.env.TEST_DATABASE_URL,
 }, async () => {

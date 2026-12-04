@@ -43,6 +43,14 @@ This is delivery history, not an exactly-once ledger or source of Jira SLA
 state. Persistence can fail after Teams accepts a message. Historical sends
 before this feature cannot be reconstructed reliably or backfilled as facts.
 
+## History page (2026-12-04)
+
+The user asked for a UI showing when each person got which reminder. `GET /api/reminder-deliveries?days=1-90`
+(superadmin only, `no-store`, newest 2,000 chunks plus a `truncated` flag) feeds the `/reminders` page: recipients
+on the left with counts and failures, messages by Ulaanbaatar day on the right, chunks of one run, recipient, kind
+and level merged into one message. It reads only; it sends nothing and is not a read receipt. Rows exist only once
+the scheduled workflow runs code that stores them (main does not yet).
+
 ## Acceptance
 
 Workflow tests cover exact bodies/recipients/ticket associations, channel and

@@ -5,7 +5,7 @@ import type { DocChunk } from '../docs-chat/chunk.ts';
 import type { SupportFileStore } from './server.ts';
 import type { RetrievedChunk } from '../docs-chat/chat.ts';
 import { toSnapshotRows, MAX_MONTHLY_SNAPSHOTS, MonthlyReportLimitError, type SnapshotRow } from '../monthly-report/monthly-report.ts';
-import { MAX_MESSAGE_HISTORY_RECORDS, MESSAGE_HISTORY_BATCH_SIZE, type MessageDeliveryRecord } from '../reminder/message-history.ts';
+import { MAX_HISTORY_READ, MAX_MESSAGE_HISTORY_RECORDS, MESSAGE_HISTORY_BATCH_SIZE, type DeliveryHistory, type MessageDeliveryRecord } from '../reminder/message-history.ts';
 import { defaultSpace, MAX_SPACE_REVISION, parseSpaceInput, spaceId, SPACE_IDS, SpaceConflictError, SpaceInputError, type SpaceDraft, type SpaceId, type SpaceInput, type SpaceStore } from '../spaces/spaces.ts';
 
 let client: PrismaClient | undefined;
@@ -46,6 +46,12 @@ export async function captureMessageDeliveries(records: MessageDeliveryRecord[])
 	}
 	return count;
 }
+
+export const deliveryHistory: DeliveryHistory = {
+	since: async (start) => (await db().reminderDelivery.findMany({
+		where: { attemptedAt: { gte: start } }, orderBy: [{ attemptedAt: 'desc' }, { chunkIndex: 'asc' }], take: MAX_HISTORY_READ + 1,
+	})).map((row) => ({ ...row, attemptedAt: row.attemptedAt.toISOString() })),
+};
 
 export async function monthSnapshots(start: Date, end: Date): Promise<SnapshotRow[]> {
 	const rows = await db().sLASnapshot.findMany({

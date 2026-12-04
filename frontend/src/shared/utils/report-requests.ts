@@ -1,6 +1,7 @@
-import type { MonthlyReport } from '../../types/report.ts';
 import type { Period } from '@backend/support-report/support-report.ts';
 import type { ChatAnswer, Locale } from '@backend/docs-chat/chat.ts';
+import type { MessageDelivery } from '@backend/reminder/message-history.ts';
+import type { StatRow } from '@backend/monthly-report/jira-stats.ts';
 
 export class ReportRequestError extends Error {
   readonly status: number;
@@ -68,36 +69,6 @@ export async function fetchMe(fetcher: typeof fetch = apiFetch, storage = sessio
   return response.json();
 }
 
-/** Only the current and previous 11 UTC months, independent of local timezone. */
-export function archiveMonths(now = new Date()): string[] {
-  return Array.from({ length: 12 }, (_, i) => {
-    const date = new Date(0);
-    date.setUTCFullYear(now.getUTCFullYear(), now.getUTCMonth() - i, 1);
-    return date.toISOString().slice(0, 7);
-  });
-}
-
-export async function fetchReport(month: string, fetcher: typeof fetch = apiFetch): Promise<MonthlyReport> {
-  const response = await fetcher(`/api/reports/${encodeURIComponent(month)}`, { signal: AbortSignal.timeout(15_000) });
-  if (!response.ok) throw new ReportRequestError(response.status);
-  return response.json() as Promise<MonthlyReport>;
-}
-
-export async function fetchExport(month: string, format: 'pdf' | 'excel', fetcher: typeof fetch = apiFetch): Promise<Blob> {
-  const response = await fetcher(`/api/reports/${encodeURIComponent(month)}/export?format=${format}`, { signal: AbortSignal.timeout(15_000) });
-  if (!response.ok) throw new ReportRequestError(response.status);
-  return response.blob();
-}
-
-export async function loadArchive(read = fetchReport, now = new Date(), active = () => true): Promise<MonthlyReport[]> {
-  const reports: MonthlyReport[] = [];
-  for (const month of archiveMonths(now)) {
-    if (!active()) return reports;
-    const report = await read(month);
-    if (report.snapshots > 0) reports.push(report);
-  }
-  return reports;
-}
 
 /** Localized lead for a rejected upload; the server's 400 reason (column names, ticket keys) follows as-is. */
 export function supportErrorText(e: unknown, text: { invalid: string; tooLarge: string; expired: string; generic: string }): string {
@@ -180,6 +151,17 @@ export async function askChat(question: string, locale: Locale, client?: string,
     signal: AbortSignal.timeout(60_000),
   });
   return (await supportResponse(response)).json();
+}
+
+/** `fresh` skips the server's 10-minute cache of the Jira pull. */
+export async function fetchStats(fresh = false, fetcher: typeof fetch = apiFetch): Promise<{ fetchedAt: string; rows: StatRow[] }> {
+  return (await supportResponse(await fetcher(`/api/jira-stats${fresh ? '?fresh=1' : ''}`, { signal: AbortSignal.timeout(90_000) }))).json();
+}
+
+export type DeliveryPage ={ deliveries: MessageDelivery[]; truncated: boolean };
+
+export async function fetchDeliveries(days: number, fetcher: typeof fetch = apiFetch): Promise<DeliveryPage> {
+  return (await supportResponse(await fetcher(`/api/reminder-deliveries?days=${days}`, { signal: AbortSignal.timeout(15_000) }))).json();
 }
 
 export type Team = { superadmin: string | null; members: string[] };

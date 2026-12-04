@@ -122,13 +122,20 @@ The monthly internal reporting experience is also authorized in
 Client access, authentication deployment, live ownership/operations telemetry,
 and model summaries remain separate scope.
 
+The user authorized the live DC/SHT/APUT monthly dashboard and current-assignee
+statistics on 2026-12-04. `for-agents/jira-stats-api.md` defines that private
+read-only contract. This does not authorize timestamp-derived SLA, resolver
+history claims, a new ticket database, or Jira content in model input.
+
 Private outbound Teams message history was explicitly authorized on 2026-11-17
 in `for-agents/prd-reminder-message-history.md` and `for-agents/roadmap.md`.
 `ReminderDelivery` may store exact rendered message contents and directory
 recipients in the private database. Dry-run writes no message history; public
 logs and model input remain aggregate-only. The history is best effort and does
 not replace escalation state, Jira authority, or prove that a person read a
-message. A history UI/API and deployment remain separate work.
+message. The superadmin-only history UI/API was authorized on 2026-12-04;
+its read contract is in `for-agents/jira-stats-api.md`. Deployment and a real
+scheduled history write remain separate acceptance checks.
 
 Three private reminder configuration drafts (DC, SHT, APUT) were authorized on
 2026-11-17 in `for-agents/prd-reminder-spaces.md`. `src/spaces/` stays

@@ -18,6 +18,21 @@ export interface MessageDeliveryRecord {
 	chunkCount: number;
 }
 
+/** A stored chunk as the admin history page reads it. */
+export type MessageDelivery = Omit<MessageDeliveryRecord, 'attemptedAt' | 'transport' | 'kind' | 'status'> & {
+	id: string;
+	attemptedAt: string;
+	transport: string;
+	kind: string;
+	status: string;
+};
+
+export interface DeliveryHistory {
+	/** Newest first, at most `MAX_HISTORY_READ` + 1 rows so the caller can tell the list was cut. */
+	since(start: Date): Promise<MessageDelivery[]>;
+}
+
+export const MAX_HISTORY_READ = 2_000;
 export const MAX_MESSAGE_HISTORY_RECORDS = 10_000;
 export const MESSAGE_HISTORY_BATCH_SIZE = 100;
 

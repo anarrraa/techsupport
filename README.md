@@ -343,7 +343,9 @@ reminder runs store each attempted outbound message chunk in `ReminderDelivery`:
 the exact text, directory recipient name/object ID (bot), included ticket keys,
 kind/level, attempt time, per-run ID, chunk position and delivered/failed result.
 Successful delivery means Teams accepted it, not that it was read. History is
-private database data; no new history API or UI is exposed.
+private database data. The superadmin can inspect attempts at `/reminders` through
+the bounded, uncached `/api/reminder-deliveries` read API. Missing chunks are
+marked incomplete; successful chunks do not imply that an entire message arrived.
 
 Dry-runs, seed-only runs and withheld/unattempted messages create no history.
 Database history failures warn without message contents and do not change
@@ -352,9 +354,20 @@ of 100 with the existing database timeouts; history cannot recover sends made
 before this feature. Existing snapshots and escalation state keep their own
 semantics. Requirements: [message history PRD](for-agents/prd-reminder-message-history.md).
 
-## Monthly dashboard backend
+## Monthly dashboard and retained snapshot backend
 
-`for-agents/prd-monthly-dashboard.md`. With `DATABASE_URL` set, every run (dry-run
+The current `/dashboard` reads DC, Shunkhlai and APU directly from Jira through
+`/api/jira-stats`, with a ten-minute cache and one shared in-flight refresh per
+warm server instance. It shows twelve Ulaanbaatar calendar months, per-project
+and current-assignee counts, charts, and measured/pending/missing SLA coverage.
+Current fields are observations, not frozen historical resolver or compliance
+records. Durations come only from completed JSM cycles. Setup requires the
+existing `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN` configuration; set the
+integration account's Jira timezone to Asia/Ulaanbaatar. Contract:
+[jira-stats-api.md](for-agents/jira-stats-api.md).
+
+The retained snapshot contract is in `for-agents/prd-monthly-dashboard.md`.
+With `DATABASE_URL` set, every run (dry-run
 included) stores one `SLASnapshot` row per scanned ticket: JSM's figures only,
 no summary, comment, or person. A capture failure is a warning, never a failed
 run. Without the Entra variables the API has no auth and binds to `127.0.0.1`;
@@ -379,13 +392,13 @@ npm run dev          # http://127.0.0.1:5173/dashboard; /api proxies to :3001
 ```
 
 Root `npm run dev` starts the Flue workflow development server, not the dashboard.
-The report supports UTC month selection, refresh, both SLA breach counts,
+The retained snapshot API supports UTC months, both SLA breach counts,
 first/latest capture dates, capture days, missing SLA flags, and PDF/Excel
 exports. Database reads reject months larger than 100,000 snapshots with HTTP
 413 rather than displaying a partial result. API contract and smoke checks:
 [monthly-report-api.md](for-agents/monthly-report-api.md).
 
-The dashboard, archive, PDF, and Excel exports read stored snapshots. There is
+The legacy `/api/reports/:month` reads and their PDF/Excel exports use stored snapshots. There is
 no sample-data fallback: empty months have zero tickets and unavailable databases
 return HTTP 503. These are sampled-ticket metrics, not complete historical SLA
 compliance: no data exists before capture starts, and closed tickets outside the

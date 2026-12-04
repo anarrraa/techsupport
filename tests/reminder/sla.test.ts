@@ -56,11 +56,11 @@ test('sorts by priority and then longest overdue', () => {
 	const result = selectReminderTickets(
 		[
 			ticket({ key: 'LOW', priority: 'Low' }),
-			ticket({ key: 'HIGH-NEW', priority: 'High' }),
+			ticket({ key: 'HIGH-NEW', priority: 'High', firstResponseSla: sla({ remainingMinutes: -10 }) }),
 			ticket({
 				key: 'HIGH-OLD',
 				priority: 'High',
-				firstResponseSla: sla({ breachTimeEpochMillis: NOW.getTime() - 120 * 60_000 }),
+				firstResponseSla: sla({ breachTimeEpochMillis: NOW.getTime() - 120 * 60_000, remainingMinutes: -120 }),
 			}),
 		],
 		NOW,
@@ -91,7 +91,7 @@ test('overdue is time past the target, not time since the request was raised', (
 	const healthy = ticket({ firstResponseSla: sla({ elapsedMinutes: 20, remainingMinutes: 40 }) });
 	assert.equal(overdueMinutes(healthy, NOW), 0);
 
-	// With no remainingTime, fall back to clock time since the breach.
+	// Calendar age must never stand in for Jira's missing working-time figure.
 	const noRemaining = ticket({
 		firstResponseSla: sla({
 			elapsedMinutes: 5_000,
@@ -99,7 +99,7 @@ test('overdue is time past the target, not time since the request was raised', (
 			breachTimeEpochMillis: NOW.getTime() - 30 * 60_000,
 		}),
 	});
-	assert.equal(overdueMinutes(noRemaining, NOW), 30);
+	assert.equal(overdueMinutes(noRemaining, NOW), null);
 });
 
 test('an open window reaches every breach on a sparse schedule', () => {

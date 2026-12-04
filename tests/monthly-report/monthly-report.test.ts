@@ -7,6 +7,7 @@ import {
 	toSnapshotRows,
 	type SnapshotRow,
 } from '../../src/monthly-report/monthly-report.ts';
+import { statRow, statsJql } from '../../src/monthly-report/jira-stats.ts';
 
 const AT = new Date('2026-10-01T02:00:00Z');
 
@@ -137,4 +138,22 @@ test('coverage uses all in-month observations while known flags use latest ticke
 	assert.equal(metrics.resolutionKnown, 1);
 	assert.equal(metrics.resolutionMissing, 1);
 	assert.equal(metrics.firstResponseBreached, 0);
+});
+
+test('dashboard stat rows keep Jira SLA values and drop ticket text', () => {
+	const row = statRow({ key: 'SHT-7', fields: {
+		summary: 'PRIVATE_SUMMARY', created: '2026-11-02T09:00:00.000+0800', resolutiondate: null,
+		status: { name: 'In Progress', statusCategory: { key: 'indeterminate' } } as never, priority: { name: 'High' },
+		assignee: { displayName: 'Synthetic Agent' },
+		customfield_10071: { completedCycles: [{ breached: false, elapsedTime: { millis: 7_200_000 } }], ongoingCycle: { breached: true } },
+		customfield_10072: { completedCycles: [{ breached: false, elapsedTime: { millis: 60_000 } }] },
+		customfield_10010: { requestType: { name: 'Bug' } }, customfield_10210: { value: 'POS' }, customfield_10796: 1.5,
+	} as never });
+	assert.deepEqual(row, {
+		key: 'SHT-7', project: 'SHT', created: '2026-11-02T09:00:00.000+0800', resolved: null, status: 'In Progress', open: true,
+		priority: 'High', type: 'Bug', assignee: 'Synthetic Agent', assigneeAccountId: null, system: 'POS', laborHours: 1.5,
+		firstResponseBreached: false, firstResponseState: 'completed', resolutionBreached: true, resolutionState: 'ongoing', resolutionMinutes: null,
+	});
+	assert.ok(!JSON.stringify(row).includes('PRIVATE'));
+	assert.match(statsJql(new Date('2026-01-15T00:00:00Z')), /^project in \(DC, SHT, APUT\) AND \(created >= "2025-01-01" OR resolved >= "2025-01-01" OR resolution is EMPTY\)/);
 });

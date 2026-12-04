@@ -8,9 +8,3 @@ export interface ChatMessage {
   /** Documents the answer was grounded on; citation [n] is sources[n - 1]. */
   sources?: ChatAnswer["sources"];
 }
-
-export interface TeamMember {
-  id: string;
-  name: string;
-  email?: string;
-}

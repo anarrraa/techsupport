@@ -59,7 +59,7 @@ export function selectReminderTickets(
 	due.sort((a, b) => {
 		const priority = priorityRank(a.priority) - priorityRank(b.priority);
 		if (priority !== 0) return priority;
-		return overdueMinutes(b, now) - overdueMinutes(a, now) || a.key.localeCompare(b.key);
+		return (overdueMinutes(b, now) ?? -1) - (overdueMinutes(a, now) ?? -1) || a.key.localeCompare(b.key);
 	});
 
 	return { due, ineligible, suppressedOutsideCalendar, waitingForNextWindow };
@@ -86,17 +86,14 @@ export function isReminderWindow(
  * negating it keeps the arithmetic Jira's rather than recomputing it here
  * (`AGENTS.md`).
  */
-export function overdueMinutes(ticket: JiraTicket, now: Date): number {
+export function overdueMinutes(ticket: JiraTicket, now: Date): number | null {
 	return overdueMinutesOf(ticket.firstResponseSla, now);
 }
 
-export function overdueMinutesOf(sla: SlaCycle | null, now: Date): number {
-	if (!sla) return 0;
-	if (sla.remainingMinutes != null) return Math.max(0, -sla.remainingMinutes);
-	// Fallback to clock time (less accurate across non-working hours).
-	const breachTime = sla.breachTimeEpochMillis;
-	if (breachTime === null || breachTime === undefined) return 0;
-	return Math.max(0, Math.floor((now.getTime() - breachTime) / 60_000));
+export function overdueMinutesOf(sla: SlaCycle | null, _now: Date): number | null {
+	// Missing working-time data stays unknown, including across nights and holidays.
+	return sla?.remainingMinutes != null && Number.isFinite(sla.remainingMinutes)
+		? Math.max(0, -sla.remainingMinutes) : null;
 }
 
 /**
@@ -111,5 +108,5 @@ export function elapsedSinceRaisedMinutes(sla: SlaCycle | null): number {
 }
 
 function priorityRank(priority: string): number {
-	return PRIORITY_ORDER[priority] ?? 4;
+	return Object.hasOwn(PRIORITY_ORDER, priority) ? PRIORITY_ORDER[priority] : 4;
 }

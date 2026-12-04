@@ -6,6 +6,20 @@ unverified; authentication and model summaries are out of scope. The user
 authorized delegated research and implementation of the internal reporting
 experience on 2026-11-04, including the scope below.
 
+## Live dashboard revision — authorized 2026-12-04
+
+The user subsequently requested monthly DC, SHT and APUT statistics, per-person
+views and charts, and removal of the separate Reports screen. The dashboard now
+reads current Jira fields through `GET /api/jira-stats`; its approved data
+contract and limitations are in [jira-stats-api.md](jira-stats-api.md). Current
+assignee identity and workload are allowed for this private staff UI only.
+No raw ticket text or identity goes to a model. Pending/missing SLA cycles are
+disclosed, and resolution time remains Jira's elapsed working time.
+
+The snapshot storage/read/export contract below is retained for compatibility;
+it no longer describes the current dashboard frontend. No frozen historical
+state, resolver attribution from changelogs, or timestamp-derived SLA is added.
+
 ## Problem
 
 Contract section 5 asks for monthly compliance reporting. Today every run reads

@@ -22,7 +22,7 @@ flowchart TD
 | Fetch tickets + both SLA metrics | `src/shared/jira.ts` |
 | First-response selection | `src/reminder/sla.ts` |
 | Delivery-window clock check | `src/shared/delivery-windows.ts`, called in the workflow |
-| Empty scan fails (non-dry-run) | the workflow |
+| Empty scan warns and succeeds without sends | the workflow (user decision 2026-11-03) |
 | Escalation candidates | `src/escalation/escalation.ts`, called in the workflow |
 | Optional model intro (aggregate counts only) | `src/reminder/reminder-intro.ts` |
 | Channel message build / post (incl. the `↳` digest line) | `src/reminder/reminder-message.ts`, `src/shared/teams-webhook.ts` |
@@ -36,14 +36,15 @@ flowchart TD
 | Path | Role |
 | --- | --- |
 | `src/shared/config.ts` | all env parsing and bounds; the only place `process.env` is read for a run |
-| `src/shared/http.ts` | `fetchOk`: timeout, bounded retry on 429/5xx, Retry-After capped at 60s |
+| `src/shared/http.ts` | `fetchOk`: timeout includes the response body, 10 MiB success-body cap, bounded retry on 429/5xx, Retry-After capped at 60s |
 | `src/shared/jira.ts` | Jira search + JSM SLA adapter; participant/comment author filtering |
 | `src/reminder/sla.ts` | pure selection; `overdueMinutes` vs `elapsedSinceRaisedMinutes` |
 | `src/escalation/escalation*.ts` | policy (pure), directory loader, state file |
 | `src/escalation/direct-messages.ts` | pure per-recipient plan |
 | `src/agents/*.ts` | thin Flue `defineAgent` bindings; prompt text lives in the feature folder |
-| `frontend/src/features/<name>/` | one folder per screen: monthly-report, support-report, reports-archive, chat, teams |
-| `frontend/src/shared/` | code used by 2+ features: `utils/` (api-client, report-requests, format, colors), `i18n.tsx`, `components/` (layout, common, ExportActions); `components/ui/` + `lib/utils.ts` stay (shadcn aliases). Backend types: `import type` via `@backend/*` (`frontend/tsconfig.json` paths → `../src/*`) |
+| `src/monthly-report/jira-stats.ts` | bounded live DC/SHT/APUT statistics; JSM cycle state and completed elapsed time only |
+| `frontend/src/features/<name>/` | one folder per screen: monthly-report (Dashboard), support-report, reminder-history, chat, teams, spaces |
+| `frontend/src/shared/` | code used by 2+ features: `utils/` (api-client, report-requests, spaces-requests, format), `i18n.tsx` (`t(key, vars)` fills `{name}`), `components/layout`; `components/ui/` + `lib/utils.ts` stay (shadcn aliases). Backend types: `import type` via `@backend/*` (`frontend/tsconfig.json` paths → `../src/*`) |
 | `scripts/` | local tools: trace, verify bot, resolve Entra ids, package Teams app, toolchain check |
 | `packages/teams-app/` | Teams app manifest + icons (`npm run package:teams`) |
 | `config/escalation.example.json` | directory shape; real `config/escalation.json` is gitignored |
@@ -54,3 +55,10 @@ Two transports, independent: webhook alone or bot alone is a valid deployment
 
 Dependency seam for tests: `WorkflowDependencies` (`workflow :72-101`) — tests pass
 fakes through `options.dependencies`.
+
+The dashboard uses `/api/jira-stats`, not snapshot exports. Each warm Express
+instance caches one successful pull for ten minutes and shares an in-flight
+refresh; failed refreshes clear the cache. The UI shows twelve Ulaanbaatar months
+with an extra comparison month fetched. Private history reads are superadmin-only
+and capped at 2,000 chunks. All `/api` responses prohibit browser/shared caching.
+See [jira-stats-api.md](jira-stats-api.md) for data and attribution limits.

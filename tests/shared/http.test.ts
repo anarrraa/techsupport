@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fetchOk, MAX_RETRY_DELAY_MS } from '../../src/shared/http.ts';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { fetchOk, MAX_RETRY_DELAY_MS, MAX_RESPONSE_BYTES } from '../../src/shared/http.ts';
 
 test('retries rate limits using Retry-After', async () => {
 	let calls = 0;
@@ -97,4 +99,58 @@ test('reports request timeouts without leaking response content', async () => {
 		fetchOk('https://example.com', {}, { timeoutMs: 1, maxRetries: 0 }, fetchImpl),
 		/timed out after 1ms/,
 	);
+});
+
+test('bounds a successful response body after headers have arrived', async () => {
+	let cancelled = false;
+	const fetchImpl: typeof fetch = async () => new Response(new ReadableStream({
+		start(controller) { controller.enqueue(new TextEncoder().encode('{')); },
+		cancel() { cancelled = true; },
+	}));
+	await assert.rejects(fetchOk('https://example.test', {}, { timeoutMs: 10, maxRetries: 0 }, fetchImpl), /timed out/);
+	assert.equal(cancelled, true);
+});
+
+test('rejects an oversized body without retrying it', async () => {
+	let calls = 0;
+	await assert.rejects(fetchOk('https://example.test', {}, { timeoutMs: 1000, maxRetries: 2 }, async () => {
+		calls++;
+		return new Response(new Uint8Array(MAX_RESPONSE_BYTES + 1));
+	}), /byte limit/);
+	assert.equal(calls, 1);
+});
+
+test('reads only a bounded diagnostic prefix from an endless error response', async () => {
+	await assert.rejects(fetchOk('https://example.test', {}, { timeoutMs: 1000, maxRetries: 0 }, async () =>
+		new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('x'.repeat(3000))); } }), { status: 403 }),
+	), (e: Error & { body?: string }) => e.body?.length === 500);
+});
+
+test('real HTTP headers followed by a stalled body cannot bypass the request timeout', async () => {
+	let headersSent = false;
+	const server = createServer((_req, res) => {
+		res.writeHead(200, { 'Content-Type': 'application/json' });
+		res.write('{"value":');
+		headersSent = true;
+	});
+	server.listen(0, '127.0.0.1');
+	try {
+		await once(server, 'listening');
+		const address = server.address();
+		assert.ok(address && typeof address !== 'string');
+		await assert.rejects(fetchOk(`http://127.0.0.1:${address.port}`, {}, { timeoutMs: 200, maxRetries: 0 }), /timed out/);
+		assert.equal(headersSent, true);
+	} finally {
+		server.closeAllConnections();
+		await new Promise<void>(resolve => server.close(() => resolve()));
+	}
+});
+
+test('a permanent authentication failure is not retried when its diagnostic body stalls', async () => {
+	let requests = 0;
+	await assert.rejects(fetchOk('https://example.test', {}, { timeoutMs: 10, maxRetries: 2 }, async () => {
+		requests++;
+		return new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('partial')); } }), { status: 401 });
+	}), /401/);
+	assert.equal(requests, 1);
 });

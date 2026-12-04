@@ -47,7 +47,7 @@ const LEVEL_MINUTES: Record<Severity, Record<ContactLevel, number | null>> = {
 const CONTACT_LEVELS: ContactLevel[] = [2, 3, 4, 5];
 
 export function severityFor(priority: string): Severity | null {
-	return SEVERITY_BY_PRIORITY[priority] ?? null;
+	return Object.hasOwn(SEVERITY_BY_PRIORITY, priority) ? SEVERITY_BY_PRIORITY[priority] : null;
 }
 
 export function firstResponseMinutes(severity: Severity): number {

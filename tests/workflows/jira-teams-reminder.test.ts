@@ -146,7 +146,7 @@ test('a failing snapshot capture changes nothing about the reminder run', async 
 	assert.deepEqual(failed.output, baseline.output);
 	assert.deepEqual(failed.sent, baseline.sent);
 	const logs = failed.logs.join('\n');
-	assert.match(logs, /Snapshot capture failed \(Error\); reminders unaffected/);
+	assert.match(logs, /Snapshot capture failed; reminders unaffected/);
 	assert.doesNotMatch(logs, /Synthetic summary/);
 });
 

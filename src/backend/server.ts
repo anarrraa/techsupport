@@ -3,7 +3,8 @@ import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { generatePDF, generateExcel } from '../monthly-report/export.ts';
-import { db, docClients, monthSnapshots, searchDocChunks, staffMembers, reminderSpaces, supportFiles } from './db.ts';
+import { db, deliveryHistory, docClients, monthSnapshots, searchDocChunks, staffMembers, reminderSpaces, supportFiles } from './db.ts';
+import { MAX_HISTORY_READ, type DeliveryHistory } from '../reminder/message-history.ts';
 import { parseSpaceInput, spaceId, SpaceConflictError, SpaceInputError, type SpaceStore } from '../spaces/spaces.ts';
 import { answerQuestion, MAX_QUESTION_CHARS, type ChatDeps } from '../docs-chat/chat.ts';
 import { answer, embed } from '../docs-chat/vertex.ts';
@@ -11,6 +12,7 @@ import { aggregateMonth, monthRange, MonthlyReportLimitError, type SnapshotRow }
 import { assertSupportRows, buildSupportReport, suggestPeriod, SupportInputError, type ClientConfig, type Row } from '../support-report/support-report.ts';
 import { readRows, writeRows } from '../support-report/input.ts';
 import { fetchSupportRows } from '../support-report/jira-rows.ts';
+import { fetchStatRows, type StatRow } from '../monthly-report/jira-stats.ts';
 import { loadJiraConfig } from '../shared/config.ts';
 import { ExternalRequestError } from '../shared/http.ts';
 import { renderSupportReportPdf } from '../support-report/pdf.ts';
@@ -103,10 +105,13 @@ export function createApp(store: ReportStore = {
 	clients: docClients,
 }, auth: AuthConfig | null = null, loginDeps?: LoginDeps, frontendDir = 'frontend/dist', members: MemberStore = staffMembers, spaces: SpaceStore = reminderSpaces,
 pullSupportRows: (config: ClientConfig, period: { from: string; to: string }) => Promise<Row[]> = (config, period) => fetchSupportRows(loadJiraConfig(), config, period),
-files: SupportFileStore = supportFiles) {
+files: SupportFileStore = supportFiles, deliveries: DeliveryHistory = deliveryHistory,
+pullStats: () => Promise<StatRow[]> = () => fetchStatRows(loadJiraConfig())) {
 	const app = express();
 	// Under Vercel's 4.5 MB function body cap, so local and hosted refuse the same files.
 	const upload = express.raw({ type: () => true, limit: '4mb' });
+	// All staff/API responses (including auth failures) can contain private state.
+	app.use('/api', (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
 
 	// Probes use /health (checks the database). /api/health is open to anyone, so it never touches the small DB pool.
 	app.get('/health', async (_req, res) => {
@@ -119,7 +124,7 @@ files: SupportFileStore = supportFiles) {
 	});
 	app.get('/api/health', (_req, res) => { res.json({ status: 'ok' }); });
 	// Draft queries, staff identities and client reports are private, including access/error responses.
-	app.use(['/api/spaces', '/api/support-reports'], (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
+	app.use(['/api/spaces', '/api/support-reports', '/api/reminder-deliveries'], (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
 
 	// No auth config means loopback-only dev (assertExposure); with it, every other /api route needs a session
 	// of a current team member. Checked per request, so removing someone takes effect at once.
@@ -227,6 +232,38 @@ files: SupportFileStore = supportFiles) {
 				if (error instanceof SpaceInputError) throw error;
 				throw new HttpError(503, 'Space database unavailable');
 			}
+		} catch (error) { next(error); }
+	});
+
+	// Cache successful reads only. A refresh joins an existing pull instead of starting another fan-out.
+	type Stats = { at: number; rows: StatRow[] };
+	let stats: Stats | null = null;
+	let pendingStats: Promise<Stats> | null = null;
+	app.get('/api/jira-stats', async (req, res, next) => {
+		try {
+			if (req.query.fresh !== undefined && req.query.fresh !== '1') throw new HttpError(400, 'fresh must be 1 when supplied');
+			if (!pendingStats && (!stats || req.query.fresh === '1' || Date.now() - stats.at >= 10 * 60_000)) {
+				pendingStats = Promise.resolve().then(pullStats)
+					.then(rows => (stats = { at: Date.now(), rows }))
+					.catch(error => { stats = null; throw error; })
+					.finally(() => { pendingStats = null; });
+			}
+			const result = pendingStats ? await pendingStats : stats!;
+			res.setHeader('Cache-Control', 'private, no-store');
+			res.json({ fetchedAt: new Date(result.at).toISOString(), rows: result.rows });
+		} catch (error) { next(error instanceof HttpError ? error : new HttpError(502, 'Jira statistics unavailable')); }
+	});
+
+	// Sent Teams reminders (exact text and directory recipients): private like the space directory, admin only.
+	app.get('/api/reminder-deliveries', async (req, res, next) => {
+		try {
+			if (!isSuperadmin(res)) throw new HttpError(403, 'Only the admin can read reminder history');
+			const days = Number(req.query.days ?? 30);
+			if (!Number.isInteger(days) || days < 1 || days > 90) throw new HttpError(400, 'days must be 1-90');
+			let rows;
+			try { rows = await deliveries.since(new Date(Date.now() - days * 86_400_000)); }
+			catch { throw new HttpError(503, 'History database unavailable'); }
+			res.json({ deliveries: rows.slice(0, MAX_HISTORY_READ), truncated: rows.length > MAX_HISTORY_READ });
 		} catch (error) { next(error); }
 	});
 

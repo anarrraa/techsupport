@@ -19,6 +19,9 @@ the traps around them.
   `overdueMinutes` = `-remainingTime` (time past target, `src/reminder/sla.ts`);
   `elapsedSinceRaisedMinutes` = `elapsedTime` (from raised, for escalation
   marks). They were once one field read two ways — that was a bug.
+- Missing JSM remaining time stays unknown; never fall back to elapsed wall time
+  or render a fabricated zero overdue duration. Completed breach flags come from
+  the latest completed cycle; an ongoing unbreached cycle is not a passed SLA.
 - `REMINDER_DELIVERY_WINDOW_MINUTES` must equal `REMINDER_REPEAT_MINUTES` on the
   twice-a-day schedule. A smaller window permanently hides the same subset of
   breaches when run gaps are multiples of the repeat (`src/shared/config.ts`).
@@ -62,9 +65,23 @@ the traps around them.
   internal notes (`jsdPublic: false`) and automation (`accountType: 'app'`) are.
 - The run journal goes to public CI logs: counts only. `npm run trace` prints
   names and must never be wired into the workflow (`scripts/trace-run.ts`).
+- Provider error bodies, validation paths keyed by directory handles, custom
+  priority names and custom error names can contain private text. Public errors
+  use fixed templates/counts; model input maps unknown priorities to `Other`.
 - This repo is **public**. `config/escalation.json`, `.env*`, `gcp-sa.json`,
   `.escalation-state/` are gitignored (`.gitignore`). Don't read `.env` or
   `gcp-sa.json`.
+
+## Reporting
+
+- The current dashboard observes current Jira fields, not frozen month-end
+  history. Group people by account id, not display name; the current assignee
+  does not prove who resolved a ticket. The integration account timezone must
+  be Asia/Ulaanbaatar for JQL date literals.
+- History is per attempted chunk. A partial read or interrupted send must be
+  labelled incomplete; Teams acceptance is not a read receipt.
+- Directory imports must preserve identities and contact references. Conflicts
+  or the 100-person limit fail visibly instead of silently dropping people.
 
 ## Fail-visibly checks (don't remove)
 

@@ -3,6 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "packageManager": "npm@10.9.3",
+  "overrides": {
+    "effect": "3.22.1",
+    "@cloudflare/vite-plugin": { "ws": "8.23.0" },
+    "miniflare": { "ws": "8.23.0" },
+    "exceljs": { "uuid": "11.1.1" }
+  },
   "dependencies": {
     "@flue/runtime": "^1.0.0-beta.9",
     "@google/genai": "1.52.0",

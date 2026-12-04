@@ -64,31 +64,45 @@ export async function loadEscalationConfig(path: string): Promise<EscalationConf
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(raw);
-	} catch (error) {
-		throw new Error(`Escalation config file at ${path} is not valid JSON`, { cause: error });
+	} catch {
+		throw new Error(`Escalation config file at ${path} is not valid JSON`);
 	}
 
 	const result = v.safeParse(EscalationConfigSchema, parsed);
 	if (!result.success) {
+		const safeMessages = new Set(['must be a Microsoft Entra object id (a UUID)', 'is still the placeholder from the example file', 'must be an email address']);
 		const issues = result.issues
-			.map((issue) => `${v.getDotPath(issue) ?? '(root)'}: ${issue.message}`)
+			.map((issue) => {
+				const path = issue.path?.map(item => String(item.key)) ?? ['(root)'];
+				if ((path[0] === 'people' || path[0] === 'projects') && path.length > 1) path[1] = '*';
+				return `${path.join('.')}: ${safeMessages.has(issue.message) ? issue.message : 'invalid value'}`;
+			})
 			.join('; ');
 		throw new Error(`Escalation config file at ${path} is invalid — ${issues}`);
 	}
 
 	const config = result.output;
+	const jiraRecipients = new Map<string, string>();
+	for (const person of Object.values(config.people)) {
+		if (!person.jiraAccountId) continue;
+		const known = jiraRecipients.get(person.jiraAccountId);
+		if (known && known !== person.entraObjectId.toLowerCase()) {
+			throw new Error('Escalation config maps one Jira account to conflicting Teams recipients');
+		}
+		jiraRecipients.set(person.jiraAccountId, person.entraObjectId.toLowerCase());
+	}
 	for (const [projectKey, levels] of Object.entries(config.projects)) {
 		for (const levelKey of LEVEL_KEYS) {
 			const handle = levels[levelKey];
-			if (handle !== undefined && !(handle in config.people)) {
+			if (handle !== undefined && !Object.hasOwn(config.people, handle)) {
 				throw new Error(
-					`Escalation config: project ${projectKey} ${levelKey} names unknown person "${handle}"`,
+					`Escalation config: project ${projectKey} ${levelKey} names an unknown person`,
 				);
 			}
 		}
 	}
-	if (config.onCall !== undefined && !(config.onCall in config.people)) {
-		throw new Error(`Escalation config: onCall names unknown person "${config.onCall}"`);
+	if (config.onCall !== undefined && !Object.hasOwn(config.people, config.onCall)) {
+		throw new Error('Escalation config: onCall names an unknown person');
 	}
 	return config;
 }

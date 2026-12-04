@@ -198,7 +198,8 @@ function fitTicketLine(
 	throw new RangeError('Message character limit cannot contain the required Jira ticket link');
 }
 
-function formatDuration(minutes: number): string {
+function formatDuration(minutes: number | null): string {
+	if (minutes === null) return 'хугацаа тодорхойгүй';
 	if (minutes < 60) return `${minutes}м`;
 	const hours = Math.floor(minutes / 60);
 	const rest = minutes % 60;

@@ -1,16 +1,20 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Fragment, useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Save, Trash2, UserPlus } from 'lucide-react';
+import { FileJson, Save, Trash2, UserPlus } from 'lucide-react';
 import type { SpaceDraft, SpaceId, SpaceInput, SpacePerson } from '@backend/spaces/spaces.ts';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { cn } from '@/lib/utils';
 import { useI18n } from '@/shared/i18n';
 import { fetchMe } from '@/shared/utils/report-requests';
 import { fetchSpaces, saveSpace, SpaceRequestError } from '@/shared/utils/spaces-requests';
 import { spaceCopy } from './space-copy';
+import { mergeDirectory } from './space-directory';
 
 const LEVELS = ['L2', 'L3', 'L4', 'L5'] as const;
+const FIELDS = ['name', 'email', 'jiraAccountId', 'entraObjectId'] as const;
 const selectClass = 'min-h-11 min-w-0 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring';
 type Copy = { [K in keyof typeof spaceCopy.en]: string };
 
@@ -101,10 +105,13 @@ function SpaceEditor({ initial, copy, locale, onDirty, onSaved }: {
   const [saved, setSaved] = useState(false);
   const [reloadConfirm, setReloadConfirm] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [imported, setImported] = useState<string | null>(null);
   const dirty = JSON.stringify(input) !== JSON.stringify(toInput(baseline));
   useEffect(() => onDirty(initial.id, dirty), [initial.id, dirty, onDirty]);
   const prefix = `space-${initial.id}`;
   const readyPeople = input.people.filter(person => person.jiraAccountId && person.entraObjectId).length;
+  const fieldLabel = (field: typeof FIELDS[number]) =>
+    field === 'name' ? copy.personName : field === 'email' ? copy.email : field === 'jiraAccountId' ? copy.jiraId : copy.entraId;
 
   function edit(change: Partial<SpaceInput>) {
     setInput(previous => ({ ...previous, ...change }));
@@ -112,6 +119,17 @@ function SpaceEditor({ initial, copy, locale, onDirty, onSaved }: {
   }
   function editPerson(handle: string, field: keyof Omit<SpacePerson, 'handle'>, value: string) {
     edit({ people: input.people.map(person => person.handle === handle ? { ...person, [field]: field === 'name' ? value : value || null } : person) });
+  }
+  async function importDirectory(file: File | undefined) {
+    if (!file) return;
+    try {
+      if (file.size > 128 * 1024) throw new Error('Directory file exceeds the import limit');
+      const merged = mergeDirectory(input, await file.text(), initial.id);
+      edit(merged.input);
+      setImported(copy.imported.replace('{n}', String(merged.added)));
+    } catch {
+      setImported(copy.importError);
+    }
   }
   function addPerson() {
     const handle = `p-${crypto.randomUUID()}`;
@@ -155,7 +173,8 @@ function SpaceEditor({ initial, copy, locale, onDirty, onSaved }: {
       </div>
       <Badge variant="secondary">{copy.draft}</Badge>
     </div>
-    <fieldset disabled={busy} className="space-y-7">
+    {/* min-w-0: a fieldset defaults to min-content width, which would let the people table push the card wider. */}
+    <fieldset disabled={busy} className="min-w-0 space-y-7">
       <section className="space-y-4" aria-labelledby={`${prefix}-settings`}>
         <h3 id={`${prefix}-settings`} className="sr-only">{copy.name}</h3>
         <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_10rem]">
@@ -175,39 +194,61 @@ function SpaceEditor({ initial, copy, locale, onDirty, onSaved }: {
       <section className="space-y-4 border-t pt-6" aria-labelledby={`${prefix}-people`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 id={`${prefix}-people`} className="font-semibold">{copy.people} <span className="font-normal">({input.people.length})</span></h3>
-          <Button type="button" variant="outline" className="min-h-11" disabled={input.people.length >= 100} onClick={addPerson}>
-            <UserPlus aria-hidden />{copy.add}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline" className="min-h-11">
+              <label className="cursor-pointer">
+                <FileJson aria-hidden />{copy.importJson}
+                <input type="file" accept=".json,application/json" className="sr-only" onChange={event => { void importDirectory(event.target.files?.[0]); event.target.value = ''; }} />
+              </label>
+            </Button>
+            <Button type="button" variant="outline" className="min-h-11" disabled={input.people.length >= 100} onClick={addPerson}>
+              <UserPlus aria-hidden />{copy.add}
+            </Button>
+          </div>
         </div>
+        {imported !== null && <p role="status" className="rounded-md bg-muted p-3 text-sm">{imported}</p>}
         <p className="max-w-prose text-sm">{copy.peopleNote}</p>
         {input.people.length === 0 && <p className="rounded-md bg-muted p-4 text-sm">{copy.noPeople}</p>}
-        <div className="divide-y">
-          {input.people.map((person, index) => <fieldset key={person.handle} className="space-y-3 py-4 first:pt-0">
-            <legend className="sr-only">{copy.people} {index + 1}</legend>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="min-w-0 flex-1 break-words text-sm font-medium">{index + 1}. {person.name || copy.unnamed}</p>
-              <Button type="button" variant="ghost" className="min-h-11" aria-label={`${copy.remove} ${person.name || index + 1}`} onClick={() => setRemoving(person.handle)}><Trash2 aria-hidden />{copy.remove}</Button>
-            </div>
-            {removing === person.handle && <div className="space-y-2 rounded-md border bg-muted p-3">
-              <p className="text-sm">{copy.removeNote}</p>
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="outline" className="min-h-11" onClick={() => removePerson(person.handle)}>{copy.confirmRemove}</Button>
-                <Button type="button" variant="ghost" className="min-h-11" onClick={() => setRemoving(null)}>{copy.cancel}</Button>
-              </div>
-            </div>}
-            <div className="grid gap-3 md:grid-cols-2">
-              {(['name', 'email', 'jiraAccountId', 'entraObjectId'] as const).map(field => {
-                const label = field === 'name' ? copy.personName : field === 'email' ? copy.email : field === 'jiraAccountId' ? copy.jiraId : copy.entraId;
-                const id = `${prefix}-${person.handle}-${field}`;
-                return <label key={field} htmlFor={id} className="space-y-1 text-sm font-medium">
-                  <span>{label}</span>
-                  <Input id={id} className="min-h-11" type={field === 'email' ? 'email' : 'text'} required={field === 'name'} maxLength={field === 'name' ? 80 : field === 'email' ? 254 : field === 'entraObjectId' ? 36 : 128} value={person[field] ?? ''} onChange={event => editPerson(person.handle, field, event.target.value)} autoComplete="off" spellCheck={false} />
-                </label>;
-              })}
-            </div>
-            <p className="text-sm">{person.jiraAccountId && person.entraObjectId ? copy.ready : copy.incomplete}</p>
-          </fieldset>)}
-        </div>
+        {input.people.length > 0 && <div className="overflow-hidden rounded-md border">
+          <Table>
+            <TableHeader><TableRow>
+              <TableHead className="w-8">#</TableHead>
+              {FIELDS.map(field => <TableHead key={field} className="whitespace-normal">{fieldLabel(field)}</TableHead>)}
+              <TableHead>{copy.status}</TableHead>
+              <TableHead className="w-12"><span className="sr-only">{copy.remove}</span></TableHead>
+            </TableRow></TableHeader>
+            <TableBody>{input.people.map((person, index) => <Fragment key={person.handle}>
+              <TableRow>
+                <TableCell className="text-xs tabular-nums text-muted-foreground">{index + 1}</TableCell>
+                {FIELDS.map(field => {
+                  const id = `${prefix}-${person.handle}-${field}`;
+                  return <TableCell key={field} className="px-1.5 py-1">
+                    <label htmlFor={id} className="sr-only">{fieldLabel(field)} {index + 1}</label>
+                    <Input id={id} className={cn('h-9', field === 'name' ? 'min-w-32' : 'min-w-36 font-mono text-xs')} type={field === 'email' ? 'email' : 'text'} required={field === 'name'}
+                      maxLength={field === 'name' ? 80 : field === 'email' ? 254 : field === 'entraObjectId' ? 36 : 128} value={person[field] ?? ''}
+                      onChange={event => editPerson(person.handle, field, event.target.value)} autoComplete="off" spellCheck={false} />
+                  </TableCell>;
+                })}
+                <TableCell className={cn('text-xs', person.jiraAccountId && person.entraObjectId ? 'text-healthy' : 'text-warning')}
+                  title={person.jiraAccountId && person.entraObjectId ? copy.ready : copy.incomplete}>
+                  {person.jiraAccountId && person.entraObjectId ? copy.readyShort : copy.incompleteShort}
+                </TableCell>
+                <TableCell className="py-1 text-right">
+                  <Button type="button" variant="ghost" size="icon" className="size-9 text-muted-foreground hover:text-destructive" aria-label={`${copy.remove} ${person.name || index + 1}`} onClick={() => setRemoving(person.handle)}><Trash2 aria-hidden /></Button>
+                </TableCell>
+              </TableRow>
+              {removing === person.handle && <TableRow className="bg-muted hover:bg-muted">
+                <TableCell colSpan={FIELDS.length + 3} className="whitespace-normal">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="flex-1 text-sm">{copy.removeNote}</p>
+                    <Button type="button" variant="outline" className="h-9" onClick={() => removePerson(person.handle)}>{copy.confirmRemove}</Button>
+                    <Button type="button" variant="ghost" className="h-9" onClick={() => setRemoving(null)}>{copy.cancel}</Button>
+                  </div>
+                </TableCell>
+              </TableRow>}
+            </Fragment>)}</TableBody>
+          </Table>
+        </div>}
         {input.people.length > 0 && <p className="text-sm">{readyPeople}/{input.people.length} · {copy.ready}. {copy.limit}</p>}
       </section>
 

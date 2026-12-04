@@ -211,7 +211,7 @@ function kpis(doc: Doc, items: [label: string, value: string][]): void {
 }
 
 const sumBy = (rows: Row[], key: (r: Row) => string, value: (r: Row) => number = () => 1) =>
-	rows.reduce<Record<string, number>>((acc, r) => ({ ...acc, [key(r)]: (acc[key(r)] ?? 0) + value(r) }), {});
+	rows.reduce<Record<string, number>>((acc, r) => ({ ...acc, [key(r)]: (Object.hasOwn(acc, key(r)) ? acc[key(r)] : 0) + value(r) }), {});
 
 function counted(data: Record<string, number>): string {
 	return Object.entries(data).sort(([, a], [, b]) => b - a).map(([k, v]) => `${v} ${k}`).join(', ');
@@ -314,7 +314,7 @@ export async function renderSupportReportPdf(report: SupportReport, config: Clie
 		if (defects.tickets.length) {
 			bullet(doc, `${when_} нийт ${defects.tickets.length} доголдол бүртгэгдсэнээс ${defects.resolved} доголдлыг засварласан. ${defects.open} доголдол шийдвэрлэгдээгүй байна.`);
 			const fr = report.firstResponse;
-			if (fr) bullet(doc, `Доголдолд анхны хариу өгөх дундаж хугацаа ${fr.averageMinutes} минут (${fr.tickets} тикет)${fr.targetMinutes === null ? '' : `, SLA ≤${fr.targetMinutes} минут — ${fr.averageMinutes <= fr.targetMinutes ? 'хангасан' : 'хангаагүй'}`}.`);
+				if (fr) bullet(doc, `Доголдолд анхны хариу өгөх дундаж хугацаа ${fr.averageMinutes} минут (${fr.tickets} тикет)${fr.targetMinutes === null ? '' : `, лавлах SLA ≤${fr.targetMinutes} минут`}.`);
 			chartRow(doc, [
 				{ title: 'Доголдол — систем', kind: 'donut', data: defects.bySystem },
 				{ title: 'Доголдол — түвшин', kind: 'donut', data: Object.fromEntries(Object.entries(defects.byPriority).map(([p, c]) => [priority(p), c])) },

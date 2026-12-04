@@ -1,6 +1,6 @@
 # MVP completion roadmap
 
-Last reviewed: 2026-11-17
+Last reviewed: 2026-12-04
 
 ## Goal
 
@@ -30,6 +30,15 @@ succeeded and logged 3 direct messages to 3 recipients and one L2 crossing.
 This verifies transport execution, not recipient-side rendering or every
 production SLA/calendar acceptance check. Historical unchecked prerequisites
 below must not be read as proof they are still absent.
+
+Whole-project review, 2026-12-04: the pending live DC/SHT/APUT dashboard,
+superadmin history and table-based UI were reviewed alongside the reminder,
+escalation, integrations, auth, database and documentation-chat paths. Confirmed
+correctness/privacy/timeout/import findings were fixed. Root 273 and frontend
+28 tests pass; both typecheck/build and clean installs pass; dependency audits
+report zero vulnerabilities. This is local evidence on `feat/vercel-hosting`,
+with the user authorizing its push; it does not close production acceptance.
+[Review and fixes](plan/phase-6-reporting-acceptance/reports/2026-12-04-project-review.md).
 
 ## End state and phases — set 2026-11-06
 
@@ -77,13 +86,14 @@ Open decisions (record answers here):
 
 | Check | Status | Evidence |
 | --- | --- | --- |
-| Toolchain matches pins | Pass | `scripts/verify-toolchain.mjs` exit 0 with Node 22.19.0 and npm 10.9.3 on 2026-11-17 |
-| Clean local install | Pass | `npm ci` installed 337 packages on 2026-08-20 |
-| Unit tests | Pass | 2026-11-17 uncommitted space drafts plus existing message-history work: `TEST_DATABASE_URL=<disposable> npm test`, 243 passed, 0 failed/skipped, including space concurrency, snapshot and message-history PostgreSQL checks. Node 22.19.0 / npm 10.9.3; root/frontend typecheck and build exit 0; frontend 25 passed. [Space report](plan/phase-9-reminder-spaces/reports/2026-11-17-9.1.md), [message-history report](plan/phase-8-message-history/reports/2026-11-17-8.2.md) |
+| Toolchain matches pins | Pass | `scripts/verify-toolchain.mjs` exit 0 with Node 22.19.0 and npm 10.9.3 on 2026-12-04 |
+| Clean local install | Pass | 2026-12-04: root `npm ci` installed 701 packages and frontend `npm ci` installed 170; Prisma client generated; both exit 0 |
+| Dependency audit | Pass | 2026-12-04: root and frontend `npm audit --json` each report 0 vulnerabilities after compatible updates and targeted overrides |
+| Unit and integration tests | Pass | 2026-12-04: `TEST_DATABASE_URL=<disposable> npm test`, 273 passed, 0 failed/skipped, including PostgreSQL snapshot/history, space concurrency and HTTP saved-PDF lifecycle. Frontend 28 passed. [Project review](plan/phase-6-reporting-acceptance/reports/2026-12-04-project-review.md) |
 | Container + auth (local) | Pass | 2026-11-08 after the phase 5 review: `docker build` (node 22.19.0-slim, user `node`; Node < 22.18 fails the build); with a throwaway pgvector DB and fake auth env `/api/health` 200 (no DB), `/health` 200, `/api/monthly-report` and `/api/reports/2026-10` 401 without cookie, `/dashboard` 200, same-origin POST logout clears the cookie, cross-site 403; no auth env on `0.0.0.0` → exit 1. Root tests 207/206/1 skip, frontend 21. Not deployed; no real Entra login yet (5.5) |
 | Docs chat live (Vertex + pgvector) | Pass with one miss | 2026-11-06: real `documents/` indexed into a throwaway pgvector DB with the user's GCP project (gcloud default); 6/7 known questions answered and cited correctly; logs counts-only. Re-checked after the review fixes the same day: index 2762 new then 0, 2 answers cited, no-answer question returned empty sources. Not yet on a shared database |
-| Type checking | Pass | Root and frontend `npm run typecheck` exit 0 on 2026-11-17 after space drafts and existing message-history changes, pinned Node 22.19.0 / npm 10.9.3 |
-| Production build | Pass | Root `npm run build` produced `dist/server.mjs`; frontend build exit 0 on 2026-11-17 after space drafts and existing message-history changes, pinned toolchain. Existing frontend large-chunk advisory; not deployment evidence |
+| Type checking | Pass | Root and frontend `npm run typecheck` exit 0 on 2026-12-04, pinned Node 22.19.0 / npm 10.9.3 |
+| Production build | Pass | Root `npm run build` produced `dist/server.mjs`; frontend build exit 0 on 2026-12-04, pinned toolchain. Frontend main JS chunk about 761 kB, with Vite's size advisory; not deployment evidence |
 | GitHub CI | Pass on `main` | 2026-11-16: run [42498322105](https://github.com/anarrraa/techsupport/actions/runs/42498322105) on `02c38bd` (push, 2026-11-08) passed; the lockfile fix `a469bdb` is on `main`. Before: [42360929976](https://github.com/anarrraa/techsupport/actions/runs/42360929976) on `a9cffcf` failed at `npm ci` (lockfile missing `react@19.3.1`, `react-dom@19.3.1`, `scheduler@0.28.0`) |
 | **Deployed to `main`** | Pass | PR #2 merged an earlier snapshot 2026-09-08 03:35 UTC; PR #3 merged the remaining 18 commits at 08:15 UTC. `main` now carries the twice-daily schedule, participant routing, and the trace tool |
 | Escalation state seeded in the Actions cache | Pass | Run `34203911077` (`seed_only=true`) wrote the directory from the secret, recorded 7 crossed levels (L2:2 L3:3 L5:2), delivered **0** messages, and saved `escalation-state-34203911077` |
@@ -100,7 +110,7 @@ Open decisions (record answers here):
 | Live Jira-to-Teams delivery | **Pass** (bot transport) | On 2026-09-08 a local live run delivered 3 escalation messages covering 7 real DC requests to the two pilot recipients, then re-ran and delivered nothing. The channel-webhook transport remains unattempted and is not configured |
 | Escalation message quotes the right clock | Fixed 2026-09-08 | The first preview printed `0м хэтэрсэн` on escalation rows: it quoted the first-response clock on a message raised by the resolution clock, and a request past its resolution mark can have no first-response cycle at all. Escalation rows now read the resolution cycle and say `шийдэгдээгүй`; DC-811 went from `0м` to `158ц` |
 | Overdue uses working hours | Pass | On 2026-08-26 `elapsedMinutes` from JSM used instead of clock time |
-| Empty scan detection | Pass | On 2026-08-26 `scanned: 0` in non-dry-run mode throws visible error |
+| Empty scan detection | Pass | User changed the behavior 2026-11-03: warn and succeed without sends; regression remains passing 2026-12-04 |
 | V2 bot and escalation code | Live transport verified | Added 2026-09-07; live send recorded 2026-09-08 and successful scheduled delivery checked 2026-11-03 (run `41598181147`). Full rollout acceptance remains open |
 | Live bot direct message from this codebase | **Pass** | On 2026-09-08 `npm run verify:bot -- <object-id>` printed `Bot Framework and Graph tokens acquired` then `Direct message delivered`. First message this codebase has ever sent. The full chain ran: client-credentials tokens for both scopes, catalog lookup by external id, install-for-user, personal chat lookup, activity post |
 | Graph application consent | Pass | Implied by the run above: the Graph token was issued and the catalog and installation calls succeeded, so `AppCatalog.Read.All` and the installation permission are consented |
@@ -682,7 +692,8 @@ performed in this change. Local test server/database were temporary.
 ## Client support report generator — authorized 2026-11-05
 
 User explicitly prioritized this ahead of remaining MVP acceptance. Requirements:
-`for-agents/prd-support-report.md`. Stateless upload → per-group PDF.
+`for-agents/prd-support-report.md`. Upload → per-group PDF; generated PDF bytes
+are saved privately, while uploaded workbooks remain in memory only.
 
 - [x] `buildSupportReport` (pure, TDD, synthetic fixtures): grouping, sections, period split, penalties, hours.
       Evidence 2026-11-05: `tests/support-report/support-report.test.ts` 12 pass; root `npm test` 159 pass / 0 fail / 1 skipped;
@@ -719,9 +730,32 @@ User explicitly prioritized this ahead of remaining MVP acceptance. Requirements
       not mapped; the staff's source for that figure is open.
       Review 2026-12-03: [changes requested](plan/phase-6-reporting-acceptance/reports/2026-12-03-support-report-review.md).
       Disposable PostgreSQL lifecycle passes; root 247/247 tests, frontend 25/25, both typecheck/build pass.
-      Five findings remain open: selected-period overwrite on upload, stale replaced-PDF viewer,
-      cross-origin persistent writes, omitted chart categories, and Jira failures misclassified as staff login failures.
+      The five review findings (period overwrite, stale replaced-PDF viewer,
+      cross-origin writes, omitted categories and upstream authentication errors)
+      were fixed in `188e934`; regressions pass in the 2026-12-04 project review.
       This review does not close staff sign-off or production acceptance.
+
+## Live dashboard and project review — authorized 2026-12-04
+
+The user requested a live monthly dashboard for DC, Shunkhlai and APU, per-person
+views/charts, removal of the separate Reports screen, private reminder history,
+table-based UI and directory JSON import. The later whole-project review request
+authorized fixes and a push of the reviewed branch. Requirements and limits:
+[live data contract](jira-stats-api.md), [dashboard PRD](prd-monthly-dashboard.md),
+[history PRD](prd-reminder-message-history.md).
+
+- [x] Implement and review the authorized UI/data changes, fix confirmed
+      defects, and run local acceptance. Root 273 and frontend 28 tests pass;
+      both typecheck/build, clean installs and zero-vulnerability audits pass.
+      Disposable PostgreSQL and real loopback HTTP checks included.
+      [Report](plan/phase-6-reporting-acceptance/reports/2026-12-04-project-review.md).
+- [ ] Browser/keyboard and staff acceptance of the revised UI and reports.
+- [ ] Deployment acceptance and a real scheduled message-history write from
+      the scheduled branch; existing production rollout gates remain open.
+
+The local PDF configuration currently covers DC only. Shunkhlai/APU statistics
+do not supply their PDF client configuration or contract terms; those must be
+provided before claiming the same PDF flow is ready for all three.
 
 ## Restructure + documentation chat — authorized 2026-11-06
 

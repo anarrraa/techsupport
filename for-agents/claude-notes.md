@@ -139,3 +139,42 @@
   carry `Origin` = `PUBLIC_URL` (one guard in the session middleware, replacing the spaces-only one). A Jira
   `ExternalRequestError` is a 502, never a 401 that would send staff to Entra login. Chosen months survive an upload.
   `savedAt` versions the viewer URL. Charts merge overflow rows into "+N бусад".
+
+## Frontend redesign — decisions (2026-12-04)
+
+- User: "recreate the front-end ... in dashboard section and delete the reports section, all I need is support-reports",
+  designs for every page first (HTML prototype rendered in the thread), then build.
+- `/reports` (12-month archive) is gone, and so are the SLA-Report PDF/Excel buttons. The backend
+  `/api/reports/:month/export` route and `src/monthly-report/export.ts` stay until the user OKs deleting them.
+- Dashboard: verdict sentence first (tickets, first-response met %, change vs the month before), one KPI strip with
+  deltas, two small charts on one 12-month axis (tickets bars, met % line; a click opens that month), the latest 5
+  saved support PDFs, the priority table, and the coverage text as a footnote. The 12 months are 12 cached
+  `['report', month]` queries, no new API.
+- Support reports: step circles turn into checks (period valid, Jira pulled for this config+period, file read), the
+  open PDF is `?file=<id>` so the dashboard links straight to it, delete moved to the viewer toolbar.
+- Sidebar: Dashboard, Support reports, Docs assistant, then "Settings" (Team, Reminder spaces); the signed-in user and
+  sign-out sit at its foot. Header keeps title, language, theme and the auth alert.
+- Removed dead code with it: frontend `toMonthlyReport` (the server already shapes the response), `MetricCard`,
+  `PriorityChart`, `PriorityBreakdownCard`, `ReportSpreadsheet`, `CoverageNotice`, `QueryState`, `StatusDot`,
+  `PriorityBadge`, `colors.ts`, unused shadcn `dialog/progress/table/tabs`, the priority CSS tokens.
+- Reminder spaces get "JSON-оос нэмэх": the admin picks `config/escalation.json` in the browser, `mergeDirectory`
+  (frontend `features/spaces/space-directory.ts`) adds people not already in the draft and fills empty L2–L5/on-call
+  from `projects[<space>]`/`onCall`. Nothing is saved until the admin presses Save. The server never reads the file
+  (Vercel has no copy; GitHub Actions gets it from the `ESCALATION_DIRECTORY_JSON` secret).
+- Reminder history page `/reminders` (user: "hun bolgon ruu hezee ymar sanuulga ywsan"): admin only, like the
+  directory. Details in `prd-reminder-message-history.md`. The scheduled workflow runs from `main`, which has no
+  message-history writer yet, so the page stays empty on prod until `feat/vercel-hosting` is merged.
+- All UI lists are tables (user: "ui uudiig iluu table based"), one shadcn `Table` restored for them.
+- Dashboard now pulls Jira live (user: DC, Shunkhlai, APU, every statistic month by month, who resolves, average hours,
+  at least 10 views, per person): `GET /api/jira-stats` → `src/monthly-report/jira-stats.ts` pulls DC/SHT/APUT tickets
+  created or resolved in the last 12 months or still open (~1,200 rows, ~17 s), no summary/comment text, cached 10 min
+  in memory; `fresh=1` from the Refresh button. All slicing is in the browser (`features/monthly-report/stats.ts`).
+  Views (user then asked for "graphic pie chart" everywhere): KPI strip, created/resolved per month, avg hours per
+  system, donuts for system share / who resolved / request type / priority / open-by-status, SLA met per system bars,
+  module bars, day by day, resolved per person, person × month heatmap. The per-system and per-person tables stay as
+  tables: they hold 8–9 numbers per row. Donuts keep 7 slices and merge the rest into "Бусад".
+- "Hours to close" uses only Jira's own Time to resolution SLA (customfield_10071, completed cycle working time), per
+  the "no SLA/calendar math from timestamps" invariant. Only ~260 of ~1,200 tickets carry it, and SHT/APUT none, so
+  their hours show "—". Calendar created→resolved hours would cover all tickets but need the user's OK to relax the
+  invariant. The snapshot dashboard (`/api/reports/:month`, `aggregateMonth`, `export.ts`) is no longer used by the UI;
+  deleting it waits for the user.

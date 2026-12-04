@@ -5,6 +5,29 @@ import { issueRow, periodJql } from '../../src/support-report/jira-rows.ts';
 
 const SEPT = { from: '2026-09', to: '2026-09' };
 
+test('a zero penalty override is retained and prototype-like category names remain counts', () => {
+	const config: ClientConfig = { ...CONFIG, penaltyRates: { App: { daily: 1000 } } };
+	const [report] = buildSupportReport([
+		row({ 'Хэтэрсэн хоног': 2, Нийт: 0, Priority: 'constructor', 'Request Type': '__proto__' }),
+		row({ System: '__proto__', 'Request Type': 'constructor' }),
+	], config, SEPT);
+	assert.equal(report.penalties.total, 0);
+	assert.equal(report.byType.__proto__, 1);
+	assert.equal(report.byType.constructor, 1);
+	assert.equal(report.bySystem.__proto__, 1);
+	assert.equal(Object.entries(report.penalties.byPriority).find(([key]) => key === 'constructor')?.[1].amount, 0);
+});
+
+test('invalid Date objects are rejected before report aggregation', () => {
+	assert.throws(() => buildSupportReport([row({ Created: new Date(NaN) })], CONFIG, SEPT), /Created is not a date/);
+	assert.throws(() => buildSupportReport([row({ 'Resolved at': new Date(NaN) })], CONFIG, SEPT), /Resolved at is not a date/);
+});
+
+test('plain CSV minute cells are accepted and invalid response times are input errors', () => {
+	assert.equal(buildSupportReport([row({ 'Time to first response': '20' })], CONFIG, SEPT)[0].firstResponse?.averageMinutes, 20);
+	assert.throws(() => buildSupportReport([row({ 'Time to first response': -1 })], CONFIG, SEPT), /Unreadable first response/);
+});
+
 const CONFIG: ClientConfig = {
 	client: 'Жишээ ХХК',
 	groups: [{ name: 'Бүгд', systems: '*rest' }],

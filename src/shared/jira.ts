@@ -4,7 +4,7 @@ import { ExternalRequestError, fetchOk, type Fetch, type Sleep } from './http.ts
 export interface SlaCycle {
 	name: string;
 	state: 'ongoing' | 'completed';
-	breached: boolean;
+	breached: boolean | null;
 	paused: boolean;
 	withinCalendarHours: boolean;
 	breachTimeEpochMillis: number | null;
@@ -278,11 +278,11 @@ async function fetchSlaCycles(
 		if (data.isLastPage || !data.values?.length) return found;
 		const nextStart = data.start + data.limit;
 		if (!Number.isInteger(nextStart) || nextStart <= start) {
-			throw new Error(`JSM SLA pagination did not advance for ${issueKey}`);
+			throw new Error('JSM SLA pagination did not advance');
 		}
 		start = nextStart;
 	}
-	throw new Error(`JSM SLA pagination exceeded ${config.maxSlaPages} pages for ${issueKey}`);
+	throw new Error(`JSM SLA pagination exceeded ${config.maxSlaPages} pages`);
 }
 
 function findMetric(page: JiraSlaPage, name: string): SlaCycle | null {
@@ -293,12 +293,13 @@ function findMetric(page: JiraSlaPage, name: string): SlaCycle | null {
 }
 
 function toSlaCycle(metric: JiraSlaMetric): SlaCycle {
-	const cycle = metric.ongoingCycle;
+	const ongoing = metric.ongoingCycle;
+	const cycle = ongoing ?? metric.completedCycles?.at(-1);
 	if (!cycle) {
 		return {
 			name: metric.name,
 			state: 'completed',
-			breached: false,
+			breached: null,
 			paused: false,
 			withinCalendarHours: false,
 			breachTimeEpochMillis: null,
@@ -308,10 +309,10 @@ function toSlaCycle(metric: JiraSlaMetric): SlaCycle {
 	}
 	return {
 		name: metric.name,
-		state: 'ongoing',
-		breached: cycle.breached,
-		paused: cycle.paused,
-		withinCalendarHours: cycle.withinCalendarHours,
+		state: ongoing ? 'ongoing' : 'completed',
+		breached: typeof cycle.breached === 'boolean' ? cycle.breached : null,
+		paused: ongoing?.paused ?? false,
+		withinCalendarHours: ongoing?.withinCalendarHours ?? false,
 		breachTimeEpochMillis: cycle.breachTime?.epochMillis ?? null,
 		elapsedMinutes: cycle.elapsedTime?.millis != null
 			? Math.floor(cycle.elapsedTime.millis / 60_000)
@@ -383,6 +384,12 @@ interface JiraSlaPage {
 
 interface JiraSlaMetric {
 	name: string;
+	completedCycles?: Array<{
+		breached: boolean;
+		breachTime?: { epochMillis?: number };
+		elapsedTime?: { millis?: number };
+		remainingTime?: { millis?: number };
+	}>;
 	ongoingCycle?: {
 		breached: boolean;
 		paused: boolean;

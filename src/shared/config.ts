@@ -247,7 +247,7 @@ function loadBotConfig(
 
 function parseAllowlist(raw: string | undefined): string[] | null {
 	// Entries are resolved against the escalation directory rather than validated
-	// here, so an unrecognised one can be reported by name.
+	// here; unknown entries fail with a count so public workflow errors name nobody.
 	const entries = raw?.split(',').map((value) => value.trim().toLowerCase()).filter(Boolean);
 	return entries?.length ? entries : null;
 }

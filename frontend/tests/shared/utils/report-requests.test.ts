@@ -1,46 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { addMember, fetchTeam, removeMember, archiveMonths, askChat, fetchChatClients, fetchMe, withLogin, authProblems, fetchReport, fetchExport, fetchSupportConfigs, fetchSupportPeriod, createSupportReport, loadArchive, periodAfterUpload, supportFileUrl, ReportRequestError, supportErrorText } from '../../../src/shared/utils/report-requests.ts';
-import type { MonthlyReport } from '../../../src/types/report.ts';
-
-test('archive reads exactly 12 UTC months newest first across a year boundary', () => {
-  const months = archiveMonths(new Date('2026-01-01T00:00:00Z'));
-  assert.equal(months.length, 12);
-  assert.equal(months[0], '2026-01');
-  assert.equal(months[11], '2025-02');
-});
-
-test('report and export request the selected month with timeout signals', async () => {
-  const calls: string[] = [];
-  const fetcher = (async (url, init) => {
-    calls.push(String(url));
-    assert.ok(init?.signal instanceof AbortSignal);
-    return new Response('{}', { status: 200 });
-  }) as typeof fetch;
-  await fetchReport('2026-09', fetcher);
-  await fetchExport('2026-09', 'excel', fetcher);
-  assert.deepEqual(calls, ['/api/reports/2026-09', '/api/reports/2026-09/export?format=excel']);
-});
-
-test('HTTP failures are rejected for reports and downloads without echoing private response bodies', async () => {
-  const fail = (async () => new Response('PRIVATE_CONNECTION_DETAILS', { status: 413 })) as typeof fetch;
-  for (const run of [() => fetchReport('2026-10', fail), () => fetchExport('2026-10', 'pdf', fail)]) {
-    await assert.rejects(run, error => error instanceof ReportRequestError && error.status === 413 && !error.message.includes('PRIVATE'));
-  }
-});
-
-test('archive excludes empty months and fails as a whole if a read fails, allowing retry', async () => {
-  let reads = 0;
-  const load = async (month: string) => {
-    reads++;
-    return { month, snapshots: month === '2026-09' ? 1 : 0 } as MonthlyReport;
-  };
-  const now = new Date('2026-10-02T00:00:00Z');
-  assert.deepEqual((await loadArchive(load, now)).map(r => r.month), ['2026-09']);
-  assert.equal(reads, 12);
-  await assert.rejects(loadArchive(async () => { throw new Error('network'); }, now));
-  assert.equal((await loadArchive(load, now)).length, 1);
-});
+import { addMember, fetchTeam, removeMember, askChat, fetchChatClients, fetchMe, withLogin, authProblems, fetchSupportConfigs, fetchSupportPeriod, createSupportReport, periodAfterUpload, supportFileUrl, ReportRequestError, supportErrorText } from '../../../src/shared/utils/report-requests.ts';
 
 test('support report requests send the raw file with the chosen config, period and group', async () => {
   const calls: { url: string; init?: RequestInit }[] = [];
