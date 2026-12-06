@@ -203,3 +203,7 @@
   Labor hours count in full for each participant, so per-person hours don't sum to the total.
   User then: "binderya nasanochir geh humuusiig has" → `JIRA_STATS_EXCLUDED` ids are skipped at every step
   (participant, commenter, assignee), so the ticket falls to the next person.
+- Deployed 2026-12-06 17:07 (user: "prodoor sayniihiig deploy"): commit `5a85dc2`, Vercel env `JIRA_SERVICE_DESK_ADMINS`
+  and `JIRA_STATS_EXCLUDED` added to Production (piped from `.env`), `vercel deploy --prod` → `techsupport-dashboard-puf0h0oo0`,
+  Ready, aliased to https://techsupport-dashboard-zeta.vercel.app. `/api/health` 200, `/api/jira-stats` 401 without
+  login, new 295 kB main chunk served. Signed-in dashboard not checked (needs the user's Entra login).
