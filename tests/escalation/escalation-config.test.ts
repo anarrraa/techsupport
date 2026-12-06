@@ -50,9 +50,9 @@ test('fails visibly rather than guessing a missing escalation contact', async ()
 test('rejects a level pointing at someone who is not in the directory', async () => {
 	await assert.rejects(
 		write({ ...VALID, projects: { DC: { L3: 'ghost' } } }),
-		/project DC L3 names unknown person "ghost"/,
+		/project DC L3 names an unknown person/,
 	);
-	await assert.rejects(write({ ...VALID, onCall: 'ghost' }), /onCall names unknown person "ghost"/);
+	await assert.rejects(write({ ...VALID, onCall: 'ghost' }), /onCall names an unknown person/);
 });
 
 test('rejects an identifier that Teams cannot use for a direct message', async () => {
@@ -63,6 +63,17 @@ test('rejects an identifier that Teams cannot use for a direct message', async (
 		}),
 		/must be a Microsoft Entra object id/,
 	);
+});
+
+test('directory failures do not expose private handles or malformed JSON excerpts', async () => {
+	await assert.rejects(write({ people: { 'private-handle': { name: 'Synthetic', entraObjectId: 'bad' } }, projects: {} }),
+		(error: Error) => /people\.\*\.entraObjectId/.test(error.message) && !error.message.includes('private-handle'));
+	await assert.rejects(write({ ...VALID, people: { ...VALID.people, other: { name: 'Synthetic', jiraAccountId: 'jira-lead', entraObjectId: CTO } } }),
+		/conflicting Teams recipients/);
+	const dir = await mkdtemp(join(tmpdir(), 'escalation-'));
+	const file = join(dir, 'broken.json');
+	await writeFile(file, '{"private-name":\n invalid}', 'utf8');
+	await assert.rejects(loadEscalationConfig(file), (error: Error) => !error.cause && !String(error.stack).includes('private-name'));
 });
 
 test('rejects the placeholder object id the example file ships', async () => {

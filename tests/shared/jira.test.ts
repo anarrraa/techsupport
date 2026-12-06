@@ -3,6 +3,21 @@ import { test } from 'node:test';
 import type { JiraConfig } from '../../src/shared/config.ts';
 import { fetchTickets } from '../../src/shared/jira.ts';
 
+test('completed SLA cycles preserve Jira breach state and working time', async () => {
+	const result = await fetchTickets(config(), async input => String(input).endsWith('/search/jql')
+		? Response.json({ issues: [issue('DEMO-1')], isLast: true })
+		: Response.json({ start: 0, limit: 50, isLastPage: true, values: [{
+			name: 'First response', completedCycles: [
+				{ breached: false, elapsedTime: { millis: 60_000 }, remainingTime: { millis: 60_000 } },
+				{ breached: true, elapsedTime: { millis: 180_000 }, remainingTime: { millis: -60_000 } },
+			],
+		}] }));
+	assert.equal(result.tickets[0].firstResponseSla?.state, 'completed');
+	assert.equal(result.tickets[0].firstResponseSla?.breached, true);
+	assert.equal(result.tickets[0].firstResponseSla?.elapsedMinutes, 3);
+	assert.equal(result.tickets[0].firstResponseSla?.remainingMinutes, -1);
+});
+
 test('paginates Jira search and JSM SLA metrics', async () => {
 	const searchTokens: Array<string | undefined> = [];
 	const fetchImpl: typeof fetch = async (input, init) => {
@@ -134,7 +149,7 @@ test('fails when SLA pagination exhausts its page cap', async () => {
 
 	await assert.rejects(
 		fetchTickets({ ...config(), maxSlaPages: 2 }, fetchImpl),
-		/exceeded 2 pages for SUP-1/,
+		(error: Error) => /exceeded 2 pages/.test(error.message) && !error.message.includes('SUP-1'),
 	);
 	assert.equal(slaCalls, 2);
 });
@@ -361,6 +376,8 @@ function config(): JiraConfig {
 		firstResponseSlaName: 'First response',
 		resolutionSlaName: 'Time to resolution',
 		participantsField: 'customfield_10065',
+		serviceDeskAdmins: [],
+		statsExcluded: [],
 		http: { timeoutMs: 1_000, maxRetries: 0 },
 	};
 }

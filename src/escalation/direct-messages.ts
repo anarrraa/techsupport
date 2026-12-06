@@ -9,6 +9,7 @@ import {
 import type { ContactLevel, EscalationCandidate, EscalationLevel } from './escalation.ts';
 import type { JiraTicket } from '../shared/jira.ts';
 import { buildDirectMessages } from '../reminder/reminder-message.ts';
+import { ticketKeysForMessage } from '../reminder/message-history.ts';
 
 /**
  * Who gets a direct message on this run, and what it says. Pure: it renders and
@@ -18,6 +19,7 @@ import { buildDirectMessages } from '../reminder/reminder-message.ts';
 
 export interface PlannedDirectMessage {
 	entraObjectId: string;
+	recipientName: string;
 	/**
 	 * What raised the message, which is not implied by its level: the off-hours
 	 * parallel rule puts level 1 in an escalation plan, and rendering that with
@@ -28,6 +30,8 @@ export interface PlannedDirectMessage {
 	level: EscalationLevel;
 	/** Chunked message bodies, in order. */
 	messages: string[];
+	/** Keys actually rendered in each corresponding chunk. */
+	ticketKeysByMessage: string[][];
 	/**
 	 * Escalation levels to record once this message is delivered. Empty for the
 	 * assignee's first-response reminder, which is governed by the stateless
@@ -146,20 +150,23 @@ export function planDirectMessages(input: {
 			for (const record of recipient.records) incompleteEscalations.add(record.ticketKey);
 			continue;
 		}
+		const chunks = buildDirectMessages({
+			recipientName: recipient.person.name,
+			kind: recipient.kind,
+			level: recipient.level,
+			tickets: recipient.tickets,
+			now,
+			maxChars,
+			onCallName: recipient.onCallName,
+		});
 		messages.push({
 			entraObjectId: recipient.person.entraObjectId,
+			recipientName: recipient.person.name,
 			kind: recipient.kind,
 			level: recipient.level,
 			records: recipient.records,
-			messages: buildDirectMessages({
-				recipientName: recipient.person.name,
-				kind: recipient.kind,
-				level: recipient.level,
-				tickets: recipient.tickets,
-				now,
-				maxChars,
-				onCallName: recipient.onCallName,
-			}),
+			messages: chunks,
+			ticketKeysByMessage: chunks.map(text => ticketKeysForMessage(text, recipient.tickets)),
 		});
 	}
 	return { messages, incompleteEscalations, unmappedRecipients, missingOnCall, suppressedByAllowlist };
@@ -169,7 +176,7 @@ export function planDirectMessages(input: {
  * Resolves each entry to the object id the sender addresses, accepting whichever
  * of the three identifiers the operator had to hand. A typo would otherwise
  * produce a gate that matches nobody and a run that looks healthy while
- * delivering nothing, so an unrecognised entry is named and raised.
+ * delivering nothing, so unrecognised entries fail with an aggregate count.
  */
 function normalizeAllowlist(
 	allowlist: string[] | null | undefined,
@@ -193,8 +200,7 @@ function normalizeAllowlist(
 	}
 	if (unknown.length > 0) {
 		throw new Error(
-			`Recipient allowlist names ${unknown.join(', ')}, who are not in the escalation `
-				+ 'directory; entries are matched by email, directory handle, or object id',
+			`Recipient allowlist has ${unknown.length} unknown entries; check the private escalation directory`,
 		);
 	}
 	return resolved;

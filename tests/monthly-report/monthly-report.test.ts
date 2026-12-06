@@ -7,6 +7,7 @@ import {
 	toSnapshotRows,
 	type SnapshotRow,
 } from '../../src/monthly-report/monthly-report.ts';
+import { statRow, statsJql } from '../../src/monthly-report/jira-stats.ts';
 
 const AT = new Date('2026-10-01T02:00:00Z');
 
@@ -137,4 +138,44 @@ test('coverage uses all in-month observations while known flags use latest ticke
 	assert.equal(metrics.resolutionKnown, 1);
 	assert.equal(metrics.resolutionMissing, 1);
 	assert.equal(metrics.firstResponseBreached, 0);
+});
+
+test('dashboard stat rows keep Jira SLA values and drop ticket text', () => {
+	const row = statRow({ key: 'SHT-7', fields: {
+		summary: 'PRIVATE_SUMMARY', created: '2026-11-02T09:00:00.000+0800', resolutiondate: null,
+		status: { name: 'In Progress', statusCategory: { key: 'indeterminate' } } as never, priority: { name: 'High' },
+		assignee: { displayName: 'Synthetic Agent' },
+		comment: { comments: [
+			{ author: { accountId: 'staff-1', displayName: 'Synthetic Developer', accountType: 'atlassian' } },
+			{ author: { accountId: 'client-1', displayName: 'PRIVATE_CLIENT', accountType: 'customer' }, body: 'PRIVATE_COMMENT' },
+		] },
+		customfield_10071: { completedCycles: [{ breached: false, elapsedTime: { millis: 7_200_000 } }], ongoingCycle: { breached: true } },
+		customfield_10072: { completedCycles: [{ breached: false, elapsedTime: { millis: 60_000 } }] },
+		customfield_10010: { requestType: { name: 'Bug' } }, customfield_10210: { value: 'POS' }, customfield_10796: 1.5,
+		customfield_10065: [
+			{ accountId: 'staff-2', displayName: 'Synthetic Participant', accountType: 'atlassian' },
+			{ accountId: 'admin-1', displayName: 'Synthetic Admin', accountType: 'atlassian' },
+			{ accountId: 'client-2', displayName: 'PRIVATE_PARTICIPANT', accountType: 'customer' },
+		],
+	} as never }, { participantsField: 'customfield_10065', serviceDeskAdmins: ['admin-1'], statsExcluded: [] });
+	assert.deepEqual(row, {
+		key: 'SHT-7', project: 'SHT', created: '2026-11-02T09:00:00.000+0800', resolved: null, status: 'In Progress', open: true,
+		priority: 'High', type: 'Bug', system: 'POS', laborHours: 1.5,
+		people: [{ id: 'staff-2', name: 'Synthetic Participant', admin: false }, { id: 'admin-1', name: 'Synthetic Admin', admin: true }],
+		firstResponseBreached: false, firstResponseState: 'completed', resolutionBreached: true, resolutionState: 'ongoing', resolutionMinutes: null,
+	});
+	assert.ok(!JSON.stringify(row).includes('PRIVATE'));
+	// No staff participant: the last staff commenter, the customer's later comment notwithstanding.
+	const fallback = statRow({ key: 'DC-8', fields: { created: '2026-11-02T09:00:00.000+0800', comment: { comments: [
+		{ author: { accountId: 'staff-1', displayName: 'Synthetic Developer', accountType: 'atlassian' } },
+		{ author: { accountId: 'client-1', displayName: 'Client', accountType: 'customer' } },
+	] } } as never }, { participantsField: 'customfield_10065', serviceDeskAdmins: [], statsExcluded: [] });
+	assert.deepEqual(fallback.people, [{ id: 'staff-1', name: 'Synthetic Developer', admin: false }]);
+	// An excluded participant falls through to the next person.
+	const excluded = statRow({ key: 'DC-9', fields: { created: '2026-11-02T09:00:00.000+0800',
+		customfield_10065: [{ accountId: 'staff-3', displayName: 'Excluded', accountType: 'atlassian' }],
+		assignee: { accountId: 'staff-4', displayName: 'Synthetic Assignee', accountType: 'atlassian' },
+	} as never }, { participantsField: 'customfield_10065', serviceDeskAdmins: [], statsExcluded: ['staff-3'] });
+	assert.deepEqual(excluded.people, [{ id: 'staff-4', name: 'Synthetic Assignee', admin: false }]);
+	assert.match(statsJql(new Date('2026-01-15T00:00:00Z')), /^project in \(DC, SHT, APUT\) AND \(created >= "2025-01-01" OR resolved >= "2025-01-01" OR resolution is EMPTY\)/);
 });

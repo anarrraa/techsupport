@@ -1,4 +1,6 @@
 import { FinishReason, GoogleGenAI } from '@google/genai';
+import { getVercelOidcToken } from '@vercel/oidc';
+import { ExternalAccountClient } from 'google-auth-library';
 
 /**
  * Vertex AI adapter for the docs chat (for-agents/prd-docs-chat.md): the only
@@ -25,10 +27,30 @@ function vertex() {
 			vertexai: true,
 			project,
 			location: process.env.GOOGLE_CLOUD_LOCATION || 'us-central1',
+			googleAuthOptions: process.env.VERCEL ? { authClient: vercelAuthClient() } : undefined,
 			httpOptions: { timeout: TIMEOUT_MS, retryOptions: { attempts: ATTEMPTS } },
 		});
 	}
 	return client;
+}
+
+const WIF_VARS = ['GCP_PROJECT_NUMBER', 'GCP_WORKLOAD_IDENTITY_POOL_ID', 'GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID', 'GCP_SERVICE_ACCOUNT_EMAIL'] as const;
+
+/** Vercel has no ADC: trade the deployment's OIDC token for the service account through Workload Identity Federation. No key file. */
+function vercelAuthClient() {
+	const missing = WIF_VARS.filter((name) => !process.env[name]);
+	if (missing.length) throw new Error(`Docs chat on Vercel needs ${missing.join(', ')}`);
+	const [projectNumber, pool, provider, serviceAccount] = WIF_VARS.map((name) => process.env[name]);
+	const authClient = ExternalAccountClient.fromJSON({
+		type: 'external_account',
+		audience: `//iam.googleapis.com/projects/${projectNumber}/locations/global/workloadIdentityPools/${pool}/providers/${provider}`,
+		subject_token_type: 'urn:ietf:params:oauth:token-type:jwt',
+		token_url: 'https://sts.googleapis.com/v1/token',
+		service_account_impersonation_url: `https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${serviceAccount}:generateAccessToken`,
+		subject_token_supplier: { getSubjectToken: () => getVercelOidcToken() },
+	});
+	if (!authClient) throw new Error('Could not build the Workload Identity Federation client');
+	return authClient;
 }
 
 /** One vector per text, in order. Sequential batches: concurrency 1. */

@@ -9,6 +9,10 @@
 	"penaltyRates": { "Core": { "daily": 10000, "contract": "№ DEMO-1" } },
 	"improvementHoursPerMonth": 40,
 	"firstResponseTargetMinutes": 60,
+	"jira": {
+		"jql": "project = DEMO",
+		"columns": { "System": "customfield_10000", "Request Type": "customfield_10010", "Organizations": "customfield_10002", "Хүн цаг": "customfield_10001" }
+	},
 	"signer": { "organization": "Жишээ Гүйцэтгэгч ХХК", "name": "А. Жишээ", "title": "Төслийн менежер", "phone": "0000-0000" },
 	"receiver": { "organization": "Жишээ Клиент ХХК", "name": "Б. Жишээ", "title": "IT менежер" }
 }

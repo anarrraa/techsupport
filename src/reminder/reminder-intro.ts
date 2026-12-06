@@ -66,7 +66,10 @@ export async function generateReminderIntro(
 	}, options.timeoutMs);
 
 	try {
-		const text = await options.generate(serialize(counts), controller.signal);
+		const timedOut = new Promise<never>((_resolve, reject) => {
+			controller.signal.addEventListener('abort', () => reject(controller.signal.reason), { once: true });
+		});
+		const text = await Promise.race([options.generate(serialize(counts), controller.signal), timedOut]);
 		// A whitespace-only line is reported as a fallback so the run journal can
 		// say so. Deciding what is renderable stays with reminder-message.ts,
 		// which substitutes the deterministic opener either way.
@@ -76,7 +79,7 @@ export async function generateReminderIntro(
 		return {
 			source: 'fallback',
 			reason: controller.signal.aborted ? 'timeout' : 'error',
-			errorName: error instanceof Error ? error.name : 'UnknownError',
+			errorName: error instanceof Error && ['Error', 'TypeError', 'RangeError', 'SyntaxError', 'AbortError', 'TimeoutError'].includes(error.name) ? error.name : 'UnknownError',
 		};
 	} finally {
 		clearTimeout(timeout);
@@ -89,9 +92,17 @@ export async function generateReminderIntro(
  * TypeScript's excess-property check alone would not catch.
  */
 function serialize(counts: AggregateCounts): string {
+	// Jira priority names are configurable text. Never send an unknown name to a model.
+	const allowed = new Set(['Highest', 'High', 'Medium', 'Low', 'Lowest']);
+	const priorities: Record<string, number> = {};
+	for (const [name, count] of Object.entries(counts.priorities)) {
+		if (!Number.isFinite(count) || count < 0) continue;
+		const key = allowed.has(name) ? name : 'Other';
+		priorities[key] = (priorities[key] ?? 0) + count;
+	}
 	return JSON.stringify({
 		ticketCount: counts.ticketCount,
 		developerCount: counts.developerCount,
-		priorities: counts.priorities,
+		priorities,
 	});
 }

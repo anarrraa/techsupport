@@ -3,8 +3,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2, UserPlus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useI18n } from "@/shared/i18n";
 import { addMember, fetchMe, fetchTeam, removeMember, supportErrorText } from "@/shared/utils/report-requests";
 
@@ -35,53 +35,59 @@ export function TeamsPage() {
     }
   }
 
+  const people = team ? [...(team.superadmin ? [team.superadmin] : []), ...team.members.filter((m) => m !== team.superadmin)] : [];
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t("teams.title")}</CardTitle>
-        <p className="text-sm text-muted-foreground">{t("teams.lead")}</p>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {canEdit ? (
+    <div className="max-w-2xl space-y-5">
+      <div>
+        <p className="text-xl font-medium">{team ? t("teams.count", { n: people.length }) : t("state.loading")}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{t("teams.lead")}</p>
+      </div>
+      <div className="overflow-hidden rounded-lg border bg-card">
+        {/* undefined: still asking who this is; showing either branch would flash. */}
+        {me === undefined ? null : canEdit ? (
           <form
-            className="flex flex-col gap-2 sm:flex-row"
+            className="flex flex-col gap-2 border-b bg-muted/50 p-3 sm:flex-row"
             onSubmit={async (e) => {
               e.preventDefault();
               if (await change(() => addMember(email))) setEmail("");
             }}
           >
             <label htmlFor="member-email" className="sr-only">{t("teams.email")}</label>
-            <Input id="member-email" type="email" required maxLength={254} placeholder={t("teams.email")} value={email} onChange={(e) => setEmail(e.target.value)} />
-            <Button type="submit" disabled={busy || !email.trim()}>
+            <Input id="member-email" type="email" required maxLength={254} placeholder={t("teams.email")} value={email} onChange={(e) => setEmail(e.target.value)} className="h-10 bg-background" />
+            <Button type="submit" className="h-10" disabled={busy || !email.trim()}>
               <UserPlus aria-hidden /> {t("teams.add")}
             </Button>
           </form>
         ) : (
-          <p className="text-sm text-muted-foreground">{t("teams.readOnly")}</p>
+          <p className="border-b px-4 py-3 text-sm text-muted-foreground">{t("teams.readOnly")}</p>
         )}
-        {(error || loadError) && <p role="alert" className="text-sm text-destructive">{error ?? reason(loadError)}</p>}
-        <ul className="divide-y rounded-md border">
-          {team?.superadmin && (
-            <li className="flex min-h-11 items-center justify-between gap-2 px-3">
-              <span className="min-w-0 truncate">{team.superadmin}</span>
-              <Badge variant="secondary">{t("teams.admin")}</Badge>
-            </li>
-          )}
-          {team?.members.filter((m) => m !== team.superadmin).map((member) => (
-            <li key={member} className="flex min-h-11 items-center justify-between gap-2 px-3">
-              <span className="min-w-0 truncate">{member}</span>
-              {canEdit && (
-                <Button variant="ghost" size="icon" className="size-11" disabled={busy} aria-label={`${t("teams.remove")} ${member}`} onClick={() => change(() => removeMember(member))}>
-                  <Trash2 aria-hidden />
-                </Button>
-              )}
-            </li>
-          ))}
-          {team && !team.superadmin && team.members.length === 0 && (
-            <li className="px-3 py-3 text-sm text-muted-foreground">{t("teams.empty")}</li>
-          )}
-        </ul>
-      </CardContent>
-    </Card>
+        {(error || loadError) && <p role="alert" className="border-b px-4 py-3 text-sm text-destructive">{error ?? reason(loadError)}</p>}
+        {team && people.length === 0 ? <p className="px-4 py-3 text-sm text-muted-foreground">{t("teams.empty")}</p> : (
+          <Table>
+            <TableHeader><TableRow>
+              <TableHead className="w-10"><span className="sr-only">#</span></TableHead>
+              <TableHead>{t("teams.email")}</TableHead>
+              <TableHead>{t("teams.role")}</TableHead>
+              <TableHead className="w-12"><span className="sr-only">{t("teams.remove")}</span></TableHead>
+            </TableRow></TableHeader>
+            <TableBody>{people.map((member, i) => (
+              <TableRow key={member}>
+                <TableCell className="text-xs tabular-nums text-muted-foreground">{i + 1}</TableCell>
+                <TableCell className="max-w-0 w-full truncate">{member}</TableCell>
+                <TableCell>{member === team?.superadmin ? <Badge variant="secondary">{t("teams.admin")}</Badge> : <span className="text-muted-foreground">{t("teams.member")}</span>}</TableCell>
+                <TableCell className="py-1 text-right">
+                  {member !== team?.superadmin && canEdit && (
+                    <Button variant="ghost" size="icon" className="size-9 text-muted-foreground hover:text-destructive" disabled={busy} aria-label={`${t("teams.remove")} ${member}`} onClick={() => change(() => removeMember(member))}>
+                      <Trash2 aria-hidden />
+                    </Button>
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}</TableBody>
+          </Table>
+        )}
+      </div>
+    </div>
   );
 }

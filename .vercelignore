@@ -1,0 +1,17 @@
+# Secrets and private data: never uploaded by `vercel deploy`.
+.env
+.env.*
+gcp-sa.json
+documents/
+config/*.json
+config/**/*.json
+.escalation-state/
+# Rebuilt on Vercel.
+node_modules/
+frontend/node_modules/
+dist/
+frontend/dist/
+src/backend/generated/
+.git/
+*.log
+packages/

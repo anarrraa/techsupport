@@ -1,6 +1,6 @@
 # MVP completion roadmap
 
-Last reviewed: 2026-11-16
+Last reviewed: 2026-12-04
 
 ## Goal
 
@@ -30,6 +30,15 @@ succeeded and logged 3 direct messages to 3 recipients and one L2 crossing.
 This verifies transport execution, not recipient-side rendering or every
 production SLA/calendar acceptance check. Historical unchecked prerequisites
 below must not be read as proof they are still absent.
+
+Whole-project review, 2026-12-04: the pending live DC/SHT/APUT dashboard,
+superadmin history and table-based UI were reviewed alongside the reminder,
+escalation, integrations, auth, database and documentation-chat paths. Confirmed
+correctness/privacy/timeout/import findings were fixed. Root 273 and frontend
+28 tests pass; both typecheck/build and clean installs pass; dependency audits
+report zero vulnerabilities. This is local evidence on `feat/vercel-hosting`,
+with the user authorizing its push; it does not close production acceptance.
+[Review and fixes](plan/phase-6-reporting-acceptance/reports/2026-12-04-project-review.md).
 
 ## End state and phases — set 2026-11-06
 
@@ -77,14 +86,16 @@ Open decisions (record answers here):
 
 | Check | Status | Evidence |
 | --- | --- | --- |
-| Toolchain matches pins | Pass | `scripts/verify-toolchain.mjs` exit 0 with Node 22.19.0 and npm 10.9.3 on 2026-08-20 |
-| Clean local install | Pass | `npm ci` installed 337 packages on 2026-08-20 |
-| Unit tests | Pass | `npm test`: 209 tests, 208 passed, 0 failed, 1 opt-in database check skipped on 2026-11-16 on `main` (`d07445a` + the team-list change, 5.4a); typecheck and build exit 0; on 2026-11-09 frontend 22 passed. The database check last passed against disposable PostgreSQL 16 on 2026-11-04 |
+| Toolchain matches pins | Pass | `scripts/verify-toolchain.mjs` exit 0 with Node 22.19.0 and npm 10.9.3 on 2026-12-04 |
+| Clean local install | Pass | 2026-12-04: root `npm ci` installed 701 packages and frontend `npm ci` installed 170; Prisma client generated; both exit 0 |
+| Dependency audit | Pass | 2026-12-04: root and frontend `npm audit --json` each report 0 vulnerabilities after compatible updates and targeted overrides |
+| Unit and integration tests | Pass | 2026-12-04: `TEST_DATABASE_URL=<disposable> npm test`, 273 passed, 0 failed/skipped, including PostgreSQL snapshot/history, space concurrency and HTTP saved-PDF lifecycle. Frontend 28 passed. [Project review](plan/phase-6-reporting-acceptance/reports/2026-12-04-project-review.md) |
 | Container + auth (local) | Pass | 2026-11-08 after the phase 5 review: `docker build` (node 22.19.0-slim, user `node`; Node < 22.18 fails the build); with a throwaway pgvector DB and fake auth env `/api/health` 200 (no DB), `/health` 200, `/api/monthly-report` and `/api/reports/2026-10` 401 without cookie, `/dashboard` 200, same-origin POST logout clears the cookie, cross-site 403; no auth env on `0.0.0.0` → exit 1. Root tests 207/206/1 skip, frontend 21. Not deployed; no real Entra login yet (5.5) |
 | Docs chat live (Vertex + pgvector) | Pass with one miss | 2026-11-06: real `documents/` indexed into a throwaway pgvector DB with the user's GCP project (gcloud default); 6/7 known questions answered and cited correctly; logs counts-only. Re-checked after the review fixes the same day: index 2762 new then 0, 2 answers cited, no-answer question returned empty sources. Not yet on a shared database |
-| Type checking | Pass | `npm run typecheck` exit 0 (root and frontend) on 2026-11-06 after the phase 3 review fixes |
-| Production build | Pass | `npm run build` produced `dist/server.mjs` on 2026-11-06; frontend `npm run build` exit 0 the same day |
-| GitHub CI | Pass on `main` | 2026-11-16: run [42498322105](https://github.com/anarrraa/techsupport/actions/runs/42498322105) on `02c38bd` (push, 2026-11-08) passed; the lockfile fix `a469bdb` is on `main`. Before: [42360929976](https://github.com/anarrraa/techsupport/actions/runs/42360929976) on `a9cffcf` failed at `npm ci` (lockfile missing `react@19.3.1`, `react-dom@19.3.1`, `scheduler@0.28.0`) |
+| Type checking | Pass | Root and frontend `npm run typecheck` exit 0 on 2026-12-04, pinned Node 22.19.0 / npm 10.9.3 |
+| Production build | Pass | Root `npm run build` produced `dist/server.mjs`; frontend build exit 0 on 2026-12-04, pinned toolchain. Frontend main JS chunk about 761 kB, with Vite's size advisory; not deployment evidence |
+| GitHub CI | Pass on reviewed branch | 2026-12-04: [47254911510](https://github.com/anarrraa/techsupport/actions/runs/47254911510) on `0fbc9d9` (`feat/vercel-hosting`) passed clean installs, root 269 passed / 4 opt-in DB skips, frontend 28 passed, typecheck/build. All 4 DB checks separately passed locally. Previous `main` evidence: [42498322105](https://github.com/anarrraa/techsupport/actions/runs/42498322105) |
+| Reviewed branch Vercel check | Pass | 2026-12-04: Vercel's commit status is success on `0fbc9d9`; [deployment](https://vercel.com/anartuvshinjargalne-8937s-projects/techsupport-dashboard/2a9AxpDeGBgNon2PGbDUFrJzSd7T). This does not close authenticated production or staff acceptance |
 | **Deployed to `main`** | Pass | PR #2 merged an earlier snapshot 2026-09-08 03:35 UTC; PR #3 merged the remaining 18 commits at 08:15 UTC. `main` now carries the twice-daily schedule, participant routing, and the trace tool |
 | Escalation state seeded in the Actions cache | Pass | Run `34203911077` (`seed_only=true`) wrote the directory from the secret, recorded 7 crossed levels (L2:2 L3:3 L5:2), delivered **0** messages, and saved `escalation-state-34203911077` |
 | Scheduled run verified in production | Pass | The dry-run immediately after reported `Scanned 26; 17 due, 9 not breached, 0 outside calendar, 0 awaiting window`, `0 request(s) crossed an escalation level` — the seed held — and `2 direct message(s) to 2 recipient(s)` with `11 withheld` by the rollout gate |
@@ -100,7 +111,7 @@ Open decisions (record answers here):
 | Live Jira-to-Teams delivery | **Pass** (bot transport) | On 2026-09-08 a local live run delivered 3 escalation messages covering 7 real DC requests to the two pilot recipients, then re-ran and delivered nothing. The channel-webhook transport remains unattempted and is not configured |
 | Escalation message quotes the right clock | Fixed 2026-09-08 | The first preview printed `0м хэтэрсэн` on escalation rows: it quoted the first-response clock on a message raised by the resolution clock, and a request past its resolution mark can have no first-response cycle at all. Escalation rows now read the resolution cycle and say `шийдэгдээгүй`; DC-811 went from `0м` to `158ц` |
 | Overdue uses working hours | Pass | On 2026-08-26 `elapsedMinutes` from JSM used instead of clock time |
-| Empty scan detection | Pass | On 2026-08-26 `scanned: 0` in non-dry-run mode throws visible error |
+| Empty scan detection | Pass | User changed the behavior 2026-11-03: warn and succeed without sends; regression remains passing 2026-12-04 |
 | V2 bot and escalation code | Live transport verified | Added 2026-09-07; live send recorded 2026-09-08 and successful scheduled delivery checked 2026-11-03 (run `41598181147`). Full rollout acceptance remains open |
 | Live bot direct message from this codebase | **Pass** | On 2026-09-08 `npm run verify:bot -- <object-id>` printed `Bot Framework and Graph tokens acquired` then `Direct message delivered`. First message this codebase has ever sent. The full chain ran: client-credentials tokens for both scopes, catalog lookup by external id, install-for-user, personal chat lookup, activity post |
 | Graph application consent | Pass | Implied by the run above: the Graph token was issued and the catalog and installation calls succeeded, so `AppCatalog.Read.All` and the installation permission are consented |
@@ -682,7 +693,8 @@ performed in this change. Local test server/database were temporary.
 ## Client support report generator — authorized 2026-11-05
 
 User explicitly prioritized this ahead of remaining MVP acceptance. Requirements:
-`for-agents/prd-support-report.md`. Stateless upload → per-group PDF.
+`for-agents/prd-support-report.md`. Upload → per-group PDF; generated PDF bytes
+are saved privately, while uploaded workbooks remain in memory only.
 
 - [x] `buildSupportReport` (pure, TDD, synthetic fixtures): grouping, sections, period split, penalties, hours.
       Evidence 2026-11-05: `tests/support-report/support-report.test.ts` 12 pass; root `npm test` 159 pass / 0 fail / 1 skipped;
@@ -711,6 +723,43 @@ User explicitly prioritized this ahead of remaining MVP acceptance. Requirements
       on upload with the buttons disabled.
       Not yet run against a real client export through the UI.
 - [ ] Confirm `Time to first response` export format with a real sample.
+- [x] Pull the period from Jira as a prefilled workbook (user request 2026-12-03, replaces hand-editing filter 10996):
+      `GET /api/support-reports/jira?config&from&to` → `.xlsx` with Jira columns filled and the manual columns empty;
+      staff fill it and upload it through the existing form. A ticket resolved after the period now counts as open.
+      Evidence 2026-12-03: [report](plan/phase-6-reporting-acceptance/reports/2026-12-03-support-jira-pull.md).
+      Jira's `Time to first response` SLA averages 24–39 h for Sept defects vs 20 min in the signed PDFs, so it is
+      not mapped; the staff's source for that figure is open.
+      Review 2026-12-03: [changes requested](plan/phase-6-reporting-acceptance/reports/2026-12-03-support-report-review.md).
+      Disposable PostgreSQL lifecycle passes; root 247/247 tests, frontend 25/25, both typecheck/build pass.
+      The five review findings (period overwrite, stale replaced-PDF viewer,
+      cross-origin writes, omitted categories and upstream authentication errors)
+      were fixed in `188e934`; regressions pass in the 2026-12-04 project review.
+      This review does not close staff sign-off or production acceptance.
+
+## Live dashboard and project review — authorized 2026-12-04
+
+The user requested a live monthly dashboard for DC, Shunkhlai and APU, per-person
+views/charts, removal of the separate Reports screen, private reminder history,
+table-based UI and directory JSON import. The later whole-project review request
+authorized fixes and a push of the reviewed branch. Requirements and limits:
+[live data contract](jira-stats-api.md), [dashboard PRD](prd-monthly-dashboard.md),
+[history PRD](prd-reminder-message-history.md).
+
+- [x] Implement and review the authorized UI/data changes, fix confirmed
+      defects, and run local acceptance. Root 273 and frontend 28 tests pass;
+      both typecheck/build, clean installs and zero-vulnerability audits pass.
+      Disposable PostgreSQL and real loopback HTTP checks included.
+      [Report](plan/phase-6-reporting-acceptance/reports/2026-12-04-project-review.md).
+- [x] Push the reviewed branch and inspect remote validation. `0fbc9d9` is on
+      `origin/feat/vercel-hosting`; [CI](https://github.com/anarrraa/techsupport/actions/runs/47254911510)
+      and Vercel checks succeeded. [Evidence](plan/phase-6-reporting-acceptance/reports/2026-12-04-project-review.md).
+- [ ] Browser/keyboard and staff acceptance of the revised UI and reports.
+- [ ] Deployment acceptance and a real scheduled message-history write from
+      the scheduled branch; existing production rollout gates remain open.
+
+The local PDF configuration currently covers DC only. Shunkhlai/APU statistics
+do not supply their PDF client configuration or contract terms; those must be
+provided before claiming the same PDF flow is ready for all three.
 
 ## Restructure + documentation chat — authorized 2026-11-06
 
@@ -778,6 +827,21 @@ Scope and reports: `plan/phase-5-hosting-auth/`. Requirements:
       Report: `plan/phase-5-hosting-auth/reports/2026-11-09-5.4a.md`.
 - [ ] 5.5 Deploy with the user's project, tenant and superadmin email; staff log in; a
       scheduled run's snapshot appears. Waits on the user.
+  - 2026-11-17: host changed to Vercel + Neon (`prd-hosting-auth.md`). Code
+    ready on `feat/vercel-hosting`: `api/index.ts`, `vercel.json`, Vertex over
+    Workload Identity Federation, `SUPPORT_REPORT_CONFIGS`, 4 MB uploads.
+    `vercel build` passes locally; the built function answers `/api/health`
+    200, `/api/monthly-report` 401, login 302 to the tenant, and refuses to
+    load without auth env.
+  - 2026-11-17 deployed: https://techsupport-dashboard-zeta.vercel.app
+    (`techsupport-dashboard.vercel.app` belongs to someone else). Neon free,
+    `sin1`, schema pushed, 279 docs → 2762 chunks indexed. WIF pool `vercel`
+    → `docs-chat-vercel` SA verified with a real embed call. Login reuses the
+    `SLA Reminder Bot` app registration (no new app). `/api/health` 200,
+    `/api/monthly-report` 401, login 302 to the tenant. GitHub secret
+    `DATABASE_URL` set for scheduled capture. Open: system admin adds Web
+    redirect URI `https://techsupport-dashboard-zeta.vercel.app/api/auth/callback`
+    to that app; then a staff login and a captured snapshot close 5.5.
 
 ## Ticket digest line — decided 2026-11-16
 
@@ -791,7 +855,49 @@ comments to Gemini, which `AGENTS.md` forbids.
       does. Dead `src/escalation/ticket-digest.ts` removed.
       Report: `plan/phase-1-mvp-acceptance/reports/2026-11-16-digest-line.md`.
 
-## Post-MVP direction
+## Teams message history — authorized 2026-11-17
+
+Requirements: [prd-reminder-message-history.md](prd-reminder-message-history.md).
+The user explicitly requested storing message contents to identify who received
+which requests. This adds private delivery history, not an exactly-once ledger.
+
+- [x] Store attempted channel/bot message chunks with recipient, exact text,
+      included requests, attempt time and delivered/failed result; preserve
+      dry-run privacy and isolate database failures from reminder delivery.
+      Local implementation 2026-11-17; no production deployment.
+      [Report](plan/phase-8-message-history/reports/2026-11-17-8.1.md).
+- [x] Verify schema, storage and recipient lookup against disposable PostgreSQL
+      and pass repository test/typecheck/build commands.
+      Node 22.19.0 / npm 10.9.3: 226 tests passed, none failed/skipped,
+      including both opt-in PostgreSQL checks; typecheck/build exit 0.
+      [Report](plan/phase-8-message-history/reports/2026-11-17-8.2.md).
+- [ ] Apply the additive schema to the configured database and observe a real
+      scheduled delivery being stored (external; no live send authorized here).
+
+## Reminder space configuration — authorized 2026-11-17
+
+The user requested DC, Shunkhlai (SHT), and APU (APUT) spaces with independent
+queries and people, and will supply their contracts for SLA matrix extraction.
+Requirements: [prd-reminder-spaces.md](prd-reminder-spaces.md). Phase scope:
+[phase-9-reminder-spaces](plan/phase-9-reminder-spaces/README.md).
+
+- [x] 9.1 Private configuration drafts: three spaces, bounded validation,
+      superadmin-only read/write API, revision conflicts, and MN/EN setup UI.
+      Saving must not change the scheduled reminder or send Teams messages.
+      Locally verified with disposable PostgreSQL; not deployed. Report:
+      [9.1](plan/phase-9-reminder-spaces/reports/2026-11-17-9.1.md).
+- [ ] 9.2 Extract and review the three supplied contracts in `sla-matrix.md`;
+      record missing terms explicitly. Waiting for the user's contract files.
+- [ ] 9.3 Validate live JQL/JSM metrics and supplied identities; integrate
+      scheduled configuration reads, deduplicate scopes, seed new backlog and
+      stage activation. Depends on 9.2; not authorized as a live send by 9.1.
+
+The user's proposed named query catalog and detailed per-person SLA/comment
+statistics are recorded in [proposal-jql-statistics.md](proposal-jql-statistics.md).
+Collection, historical attribution, data retention and statistics access rules
+still require a separate PRD before implementation.
+
+## Post-MVP direction (historical scope boundary)
 
 The Tech Success dashboard, Microsoft Entra group authorization, durable
 notification ledger, personal Teams bot messages, read receipts, acknowledgements,

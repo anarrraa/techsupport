@@ -3,12 +3,18 @@ import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { generatePDF, generateExcel } from '../monthly-report/export.ts';
-import { db, docClients, monthSnapshots, searchDocChunks, staffMembers } from './db.ts';
+import { db, deliveryHistory, docClients, monthSnapshots, searchDocChunks, staffMembers, reminderSpaces, supportFiles } from './db.ts';
+import { MAX_HISTORY_READ, type DeliveryHistory } from '../reminder/message-history.ts';
+import { parseSpaceInput, spaceId, SpaceConflictError, SpaceInputError, type SpaceStore } from '../spaces/spaces.ts';
 import { answerQuestion, MAX_QUESTION_CHARS, type ChatDeps } from '../docs-chat/chat.ts';
 import { answer, embed } from '../docs-chat/vertex.ts';
 import { aggregateMonth, monthRange, MonthlyReportLimitError, type SnapshotRow } from '../monthly-report/monthly-report.ts';
-import { assertSupportRows, buildSupportReport, suggestPeriod, SupportInputError, type ClientConfig } from '../support-report/support-report.ts';
-import { readRows } from '../support-report/input.ts';
+import { assertSupportRows, buildSupportReport, suggestPeriod, SupportInputError, type ClientConfig, type Row } from '../support-report/support-report.ts';
+import { readRows, writeRows } from '../support-report/input.ts';
+import { fetchSupportRows } from '../support-report/jira-rows.ts';
+import { fetchStatRows, type StatRow } from '../monthly-report/jira-stats.ts';
+import { loadJiraConfig } from '../shared/config.ts';
+import { ExternalRequestError } from '../shared/http.ts';
 import { renderSupportReportPdf } from '../support-report/pdf.ts';
 import { assertExposure, AuthError, authConfig, cookie, finishLogin, LOGIN_COOKIE, logoutUrl, normalizeEmail, readCookie, readSession, SESSION_COOKIE, startLogin, type AuthConfig, type LoginDeps } from './auth.ts';
 
@@ -24,23 +30,42 @@ interface MemberStore {
 	remove(email: string): Promise<void>;
 }
 
+export type SupportFile = { id: number; config: string; client: string; group: string; from: string; to: string; filename: string; savedAt: string };
+export interface SupportFileStore {
+	/** Newest periods first, without the PDF bytes. */
+	list(): Promise<SupportFile[]>;
+	read(id: number): Promise<{ filename: string; pdf: Uint8Array } | null>;
+	/** Replaces the file for the same config, group and period. */
+	save(file: Omit<SupportFile, 'id' | 'savedAt'> & { pdf: Buffer }): Promise<number>;
+	remove(id: number): Promise<void>;
+}
+
 export const MAX_SUPPORT_ROWS = 20_000;
 const SUPPORT_CONFIG_DIR = 'config/support-report';
-const MONTH = /^\d{4}-\d{2}$/;
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-/** Local, gitignored client configs: `config/support-report/<id>.json`, read per request. A broken file fails visibly. */
+/**
+ * Client configs, read per request: `SUPPORT_REPORT_CONFIGS` (a JSON object of id → config; hosts with no
+ * local files) or the local, gitignored `config/support-report/<id>.json`. A broken config fails visibly.
+ */
 async function readSupportConfigs(): Promise<Record<string, ClientConfig>> {
+	const fromEnv = process.env.SUPPORT_REPORT_CONFIGS;
+	const entries: Array<[string, ClientConfig]> = fromEnv ? Object.entries(JSON.parse(fromEnv)) : await readSupportConfigDir();
+	for (const [id, config] of entries) {
+		if (!/^[a-z0-9-]+$/.test(id) || typeof config.client !== 'string' || !Array.isArray(config.groups) || !config.groups.length || typeof config.sections !== 'object') {
+			throw new Error(`Invalid support report config ${id}: needs client, groups and sections`);
+		}
+	}
+	return Object.fromEntries(entries);
+}
+
+async function readSupportConfigDir() {
 	const files = await readdir(SUPPORT_CONFIG_DIR).catch((error) => {
 		if (error.code === 'ENOENT') return [];
 		throw error;
 	});
-	return Object.fromEntries(await Promise.all(files.filter((f) => /^[a-z0-9-]+\.json$/.test(f)).map(async (f) => {
-		const config = JSON.parse(await readFile(join(SUPPORT_CONFIG_DIR, f), 'utf8')) as ClientConfig;
-		if (typeof config.client !== 'string' || !Array.isArray(config.groups) || !config.groups.length || typeof config.sections !== 'object') {
-			throw new Error(`Invalid support report config ${f}: needs client, groups and sections`);
-		}
-		return [f.slice(0, -5), config];
-	})));
+	return Promise.all(files.filter((f) => /^[a-z0-9-]+\.json$/.test(f)).map(async (f): Promise<[string, ClientConfig]> =>
+		[f.slice(0, -5), JSON.parse(await readFile(join(SUPPORT_CONFIG_DIR, f), 'utf8'))]));
 }
 
 class HttpError extends Error {
@@ -78,9 +103,15 @@ export function createApp(store: ReportStore = {
 	search: searchDocChunks,
 	answer,
 	clients: docClients,
-}, auth: AuthConfig | null = null, loginDeps?: LoginDeps, frontendDir = 'frontend/dist', members: MemberStore = staffMembers) {
+}, auth: AuthConfig | null = null, loginDeps?: LoginDeps, frontendDir = 'frontend/dist', members: MemberStore = staffMembers, spaces: SpaceStore = reminderSpaces,
+pullSupportRows: (config: ClientConfig, period: { from: string; to: string }) => Promise<Row[]> = (config, period) => fetchSupportRows(loadJiraConfig(), config, period),
+files: SupportFileStore = supportFiles, deliveries: DeliveryHistory = deliveryHistory,
+pullStats: () => Promise<StatRow[]> = () => fetchStatRows(loadJiraConfig())) {
 	const app = express();
-	const upload = express.raw({ type: () => true, limit: '10mb' });
+	// Under Vercel's 4.5 MB function body cap, so local and hosted refuse the same files.
+	const upload = express.raw({ type: () => true, limit: '4mb' });
+	// All staff/API responses (including auth failures) can contain private state.
+	app.use('/api', (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
 
 	// Probes use /health (checks the database). /api/health is open to anyone, so it never touches the small DB pool.
 	app.get('/health', async (_req, res) => {
@@ -92,6 +123,8 @@ export function createApp(store: ReportStore = {
 		}
 	});
 	app.get('/api/health', (_req, res) => { res.json({ status: 'ok' }); });
+	// Draft queries, staff identities and client reports are private, including access/error responses.
+	app.use(['/api/spaces', '/api/support-reports', '/api/reminder-deliveries'], (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
 
 	// No auth config means loopback-only dev (assertExposure); with it, every other /api route needs a session
 	// of a current team member. Checked per request, so removing someone takes effect at once.
@@ -142,6 +175,12 @@ export function createApp(store: ReportStore = {
 				next(error);
 				return;
 			}
+			// Writes only from our own page: SameSite=Lax still sends the cookie from a sibling subdomain, and a
+			// text/plain upload needs no CORS preflight. Fetch always sends Origin on a POST/PUT/DELETE.
+			if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers.origin !== auth.publicUrl) {
+				res.status(403).json({ error: 'Cross-origin change refused' });
+				return;
+			}
 			res.locals.user = session;
 			next();
 		});
@@ -172,6 +211,62 @@ export function createApp(store: ReportStore = {
 		} catch (error) { next(error); }
 	});
 
+	// Space people configure future reminder routing; they do not grant application login.
+	// Keep all draft reads restricted too, rather than expose the directory to every staff account.
+	app.use('/api/spaces', (req, res, next) => {
+		if (!isSuperadmin(res)) { next(new HttpError(403, 'Only the admin can manage reminder spaces')); return; }
+		next();
+	});
+	app.get('/api/spaces', async (_req, res, next) => {
+		try { res.json({ spaces: await spaces.list() }); }
+		catch { next(new HttpError(503, 'Space database unavailable')); }
+	});
+	app.put('/api/spaces/:id', express.json({ limit: '128kb' }), async (req, res, next) => {
+		try {
+			const id = spaceId(req.params.id);
+			if (!id) throw new HttpError(404, 'Unknown space');
+			const input = parseSpaceInput(req.body);
+			try { res.json(await spaces.save(id, input)); }
+			catch (error) {
+				if (error instanceof SpaceConflictError) throw new HttpError(409, error.message);
+				if (error instanceof SpaceInputError) throw error;
+				throw new HttpError(503, 'Space database unavailable');
+			}
+		} catch (error) { next(error); }
+	});
+
+	// Cache successful reads only. A refresh joins an existing pull instead of starting another fan-out.
+	type Stats = { at: number; rows: StatRow[] };
+	let stats: Stats | null = null;
+	let pendingStats: Promise<Stats> | null = null;
+	app.get('/api/jira-stats', async (req, res, next) => {
+		try {
+			if (req.query.fresh !== undefined && req.query.fresh !== '1') throw new HttpError(400, 'fresh must be 1 when supplied');
+			if (!pendingStats && (!stats || req.query.fresh === '1' || Date.now() - stats.at >= 10 * 60_000)) {
+				pendingStats = Promise.resolve().then(pullStats)
+					.then(rows => (stats = { at: Date.now(), rows }))
+					.catch(error => { stats = null; throw error; })
+					.finally(() => { pendingStats = null; });
+			}
+			const result = pendingStats ? await pendingStats : stats!;
+			res.setHeader('Cache-Control', 'private, no-store');
+			res.json({ fetchedAt: new Date(result.at).toISOString(), rows: result.rows });
+		} catch (error) { next(error instanceof HttpError ? error : new HttpError(502, 'Jira statistics unavailable')); }
+	});
+
+	// Sent Teams reminders (exact text and directory recipients): private like the space directory, admin only.
+	app.get('/api/reminder-deliveries', async (req, res, next) => {
+		try {
+			if (!isSuperadmin(res)) throw new HttpError(403, 'Only the admin can read reminder history');
+			const days = Number(req.query.days ?? 30);
+			if (!Number.isInteger(days) || days < 1 || days > 90) throw new HttpError(400, 'days must be 1-90');
+			let rows;
+			try { rows = await deliveries.since(new Date(Date.now() - days * 86_400_000)); }
+			catch { throw new HttpError(503, 'History database unavailable'); }
+			res.json({ deliveries: rows.slice(0, MAX_HISTORY_READ), truncated: rows.length > MAX_HISTORY_READ });
+		} catch (error) { next(error); }
+	});
+
 	app.get('/api/chat/clients', async (_req, res, next) => {
 		try { res.json(await chat.clients()); } catch (error) { next(error); }
 	});
@@ -196,7 +291,7 @@ export function createApp(store: ReportStore = {
 
 	app.get('/api/support-reports/configs', async (_req, res, next) => {
 		try {
-			res.json(Object.entries(await supportConfigs()).map(([id, c]) => ({ id, client: c.client, groups: c.groups.map((g) => g.name) })));
+			res.json(Object.entries(await supportConfigs()).map(([id, c]) => ({ id, client: c.client, groups: c.groups.map((g) => g.name), jira: Boolean(c.jira) })));
 		} catch (error) { next(error); }
 	});
 
@@ -204,28 +299,77 @@ export function createApp(store: ReportStore = {
 		try { res.json(suggestPeriod(await uploadedRows(req))); } catch (error) { next(error); }
 	});
 
+	async function supportTarget(query: express.Request['query']) {
+		const { config: id, from, to } = query;
+		if (typeof id !== 'string' || !/^[a-z0-9-]+$/.test(id)) throw new HttpError(400, 'config must match [a-z0-9-]+');
+		if (typeof from !== 'string' || typeof to !== 'string' || !MONTH.test(from) || !MONTH.test(to) || from > to) {
+			throw new HttpError(400, 'from and to must be YYYY-MM with from <= to');
+		}
+		const configs = await supportConfigs();
+		const config = Object.hasOwn(configs, id) ? configs[id] : undefined;
+		if (!config) throw new HttpError(404, `Unknown config: ${id}`);
+		return { id, config, period: { from, to }, label: from === to ? from : `${from}_${to}` };
+	}
+
+	// The period's tickets from Jira as a workbook with empty manual columns; staff fill it and upload it back.
+	app.get('/api/support-reports/jira', async (req, res, next) => {
+		try {
+			const { config, period, label } = await supportTarget(req.query);
+			if (!config.jira) throw new HttpError(400, `${config.client} has no Jira query configured`);
+			const rows = await pullSupportRows(config, period);
+			if (!rows.length) throw new HttpError(400, 'Jira returned no tickets for the period');
+			res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+			res.setHeader('Content-Disposition', `attachment; filename="jira-${label}.xlsx"; filename*=UTF-8''${rfc5987(`${config.client} ${label}.xlsx`)}`);
+			res.send(await writeRows(rows));
+		} catch (error) { next(error); }
+	});
+
 	app.post('/api/support-reports', upload, async (req, res, next) => {
 		try {
-			const { config: id, from, to, group } = req.query;
-			if (typeof id !== 'string' || !/^[a-z0-9-]+$/.test(id)) throw new HttpError(400, 'config must match [a-z0-9-]+');
-			if (typeof from !== 'string' || typeof to !== 'string' || !MONTH.test(from) || !MONTH.test(to) || from > to) {
-				throw new HttpError(400, 'from and to must be YYYY-MM with from <= to');
-			}
-			const configs = await supportConfigs();
-			const config = Object.hasOwn(configs, id) ? configs[id] : undefined;
-			if (!config) throw new HttpError(404, `Unknown config: ${id}`);
+			const { id, config, period, label } = await supportTarget(req.query);
+			const { group } = req.query;
 			const index = Number(group);
 			if (typeof group !== 'string' || !/^\d+$/.test(group) || index >= config.groups.length) {
 				throw new HttpError(400, `group must be an index from 0 to ${config.groups.length - 1}`);
 			}
 			const rows = await uploadedRows(req);
-			const period = { from, to };
 			const built = buildSupportReport(rows, config, period)[index];
 			const pdf = await renderSupportReportPdf(built, config, period, new Date());
-			const label = from === to ? from : `${from}_${to}`;
-			res.setHeader('Content-Type', 'application/pdf');
-			res.setHeader('Content-Disposition', `attachment; filename="support-report-${label}.pdf"; filename*=UTF-8''${rfc5987(`${built.group} ${label}.pdf`)}`);
-			res.send(pdf);
+			const filename = `${built.group} ${label}.pdf`;
+			const saved = await files.save({ config: id, client: config.client, group: built.group, ...period, filename, pdf });
+			res.setHeader('X-Support-File', String(saved));
+			sendPdf(res, `support-report-${label}.pdf`, filename, pdf);
+		} catch (error) { next(error); }
+	});
+
+	function sendPdf(res: express.Response, ascii: string, filename: string, pdf: Uint8Array) {
+		res.setHeader('Content-Type', 'application/pdf');
+		res.setHeader('Content-Disposition', `inline; filename="${ascii}"; filename*=UTF-8''${rfc5987(filename)}`);
+		res.send(Buffer.from(pdf));
+	}
+
+	const fileId = (req: express.Request) => {
+		const raw = String(req.params.id);
+		if (!/^\d{1,9}$/.test(raw)) throw new HttpError(400, 'id must be a number');
+		return Number(raw);
+	};
+
+	app.get('/api/support-reports/files', async (_req, res, next) => {
+		try { res.json(await files.list()); } catch (error) { next(error); }
+	});
+
+	app.get('/api/support-reports/files/:id', async (req, res, next) => {
+		try {
+			const file = await files.read(fileId(req));
+			if (!file) throw new HttpError(404, 'File not found');
+			sendPdf(res, `support-report-${fileId(req)}.pdf`, file.filename, file.pdf);
+		} catch (error) { next(error); }
+	});
+
+	app.delete('/api/support-reports/files/:id', async (req, res, next) => {
+		try {
+			await files.remove(fileId(req));
+			res.status(204).end();
 		} catch (error) { next(error); }
 	});
 
@@ -307,10 +451,14 @@ export function createApp(store: ReportStore = {
 	app.use((error: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
 		const parserStatus = Number((error as { status?: unknown } | null)?.status);
 		const chatBody = req.path === '/api/chat';
+		const spaceBody = req.path === '/api/spaces' || req.path.startsWith('/api/spaces/');
 		const [status, message] = error instanceof HttpError ? [error.status, error.message]
+			: error instanceof SpaceInputError ? [400, error.message]
 			: error instanceof SupportInputError ? [400, error.message]
-			: parserStatus === 413 ? [413, chatBody ? 'Request body too large' : 'The file is larger than 10 MB']
-			: parserStatus >= 400 && parserStatus < 500 ? [parserStatus, chatBody ? 'Invalid request body' : 'The upload could not be read']
+			// Jira's own 401/403 means our integration token, not the staff session; its body is never echoed.
+			: error instanceof ExternalRequestError ? [502, 'Jira request failed']
+			: parserStatus === 413 ? [413, chatBody || spaceBody ? 'Request body too large' : 'The file is larger than 4 MB']
+			: parserStatus >= 400 && parserStatus < 500 ? [parserStatus, chatBody || spaceBody ? 'Invalid request body' : 'The upload could not be read']
 			: [500, 'Internal error'];
 		console.error(`request failed: ${status}`);
 		res.status(status).json({ error: message });

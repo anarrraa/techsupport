@@ -26,14 +26,18 @@
   --input: #d1d5db;
   --ring: #3b82f6;
 
-  --breached: #ef4444;
-  --warning: #f59e0b;
-  --healthy: #10b981;
-  --neutral: #6b7280;
-  --priority-critical: #dc2626;
-  --priority-high: #ea580c;
-  --priority-medium: #eab308;
-  --priority-low: #8b5cf6;
+  /* Status tokens are used as small text: each clears 4.5:1 on --card. */
+  --breached: #dc2626;
+  --warning: #b45309;
+  --healthy: #047857;
+  --chart-1: #2563eb;
+  --chart-2: #f59e0b;
+  --chart-3: #10b981;
+  --chart-4: #8b5cf6;
+  --chart-5: #ef4444;
+  --chart-6: #06b6d4;
+  --chart-7: #ec4899;
+  --chart-8: #84cc16;
 }
 
 .dark {
@@ -53,6 +57,9 @@
   --accent-foreground: #f9fafb;
   --border: #374151;
   --input: #4b5563;
+  --breached: #f87171;
+  --warning: #fbbf24;
+  --healthy: #34d399;
 }
 
 @theme inline {
@@ -83,11 +90,6 @@
   --color-breached: var(--breached);
   --color-warning: var(--warning);
   --color-healthy: var(--healthy);
-  --color-neutral: var(--neutral);
-  --color-priority-critical: var(--priority-critical);
-  --color-priority-high: var(--priority-high);
-  --color-priority-medium: var(--priority-medium);
-  --color-priority-low: var(--priority-low);
 }
 
 @layer base {

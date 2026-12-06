@@ -177,7 +177,7 @@ test('names the allowlist by email, handle, or object id, in any case', () => {
 	}
 });
 
-test('names anyone in the allowlist who is not in the directory', () => {
+test('reports unknown allowlist entries without disclosing their identities', () => {
 	assert.throws(
 		() =>
 			planDirectMessages({
@@ -188,7 +188,7 @@ test('names anyone in the allowlist who is not in the directory', () => {
 				maxChars: 12_000,
 				allowlist: ['nobody@example.invalid'],
 			}),
-		/names nobody@example\.invalid, who are not in the escalation directory/,
+		(error: Error) => /1 unknown entries/.test(error.message) && !error.message.includes('nobody'),
 	);
 });
 

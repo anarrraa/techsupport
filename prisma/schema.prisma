@@ -1,5 +1,6 @@
-// Monthly dashboard store: for-agents/prd-monthly-dashboard.md.
-// Holds what JSM reported, never free text: no summary, comment, or person.
+// Snapshot/reporting store: for-agents/prd-monthly-dashboard.md.
+// Private outbound message history is separately authorized in
+// for-agents/prd-reminder-message-history.md; snapshot rows remain metadata-only.
 
 generator client {
   provider            = "prisma-client"
@@ -44,6 +45,19 @@ model StaffMember {
   addedAt DateTime @default(now())
 }
 
+/// Private reminder configuration drafts. No delivery job reads this table yet.
+/// id is one of DC, SHT, APUT; revision is compared atomically on every save.
+model ReminderSpace {
+  id        String   @id
+  name      String
+  jql       String
+  people    Json
+  contacts  Json
+  onCall    String?
+  revision  Int      @default(1)
+  updatedAt DateTime @updatedAt
+}
+
 /// A frozen month's aggregate, so a closed month stops moving.
 model MonthlyReport {
   month       String   @id // YYYY-MM, UTC
@@ -62,6 +76,29 @@ model ChatMessage {
   @@index([sentAt])
 }
 
+/// Private outbound message history. Never read by docs-chat or exposed in CI output.
+/// A delivered status means Teams accepted the chunk, not that a person read it.
+model ReminderDelivery {
+  id                String   @id @default(cuid())
+  runId             String
+  attemptedAt       DateTime
+  transport         String // 'bot' | 'channel'
+  recipientName     String?
+  recipientObjectId String?
+  kind              String // 'first-response' | 'escalation'
+  level             Int?
+  ticketKeys        String[]
+  messageText       String
+  status            String // 'delivered' | 'failed'
+  failureReason     String? // fixed reason code only, never a provider error body
+  chunkIndex        Int
+  chunkCount        Int
+
+  @@index([attemptedAt])
+  @@index([recipientObjectId, attemptedAt])
+  @@index([runId])
+}
+
 /// One chunk of a client system document (documents/<client>/<system>/*.md), for the docs chat.
 /// Never Jira data: for-agents/prd-docs-chat.md.
 model DocChunk {
@@ -77,4 +114,20 @@ model DocChunk {
   updatedAt   DateTime                    @updatedAt
 
   @@index([client])
+}
+
+/// Generated client support report PDFs (for-agents/prd-support-report.md). One per config, group and period:
+/// regenerating from an edited workbook replaces the file.
+model SupportReportFile {
+  id        Int      @id @default(autoincrement())
+  config    String
+  client    String
+  group     String
+  from      String // YYYY-MM
+  to        String
+  filename  String
+  pdf       Bytes
+  savedAt   DateTime @updatedAt
+
+  @@unique([config, group, from, to])
 }

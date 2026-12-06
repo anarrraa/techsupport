@@ -9,8 +9,9 @@ system group from a Jira export, copying rows into extra sheets and computing co
 
 ## Scope
 
-Upload a Jira export (xlsx or csv) on the dashboard, pick a client config, download one PDF per report group.
-Nothing is stored (stateless). Persisting raw rows in Postgres `jsonb` is a later, separate step.
+Upload a Jira export (xlsx or csv) on the Support reports page, pick a client config, make one PDF per report group.
+Each PDF is saved (Postgres, `SupportReportFile`) in a client → period folder, viewable in the page, downloadable and
+deletable; making the same group and period again replaces it (2026-12-03). The uploaded workbook is not stored.
 
 ## Input
 
@@ -19,6 +20,14 @@ Nothing is stored (stateless). Persisting raw rows in Postgres `jsonb` is a late
   `Status`, `Created`, `Resolved at`.
 - Optional, human-filled: `Хэтэрсэн хоног`, `Нийт`, `Давтан`, `Хүн цаг`, `Дараах төлбөрт цаг`, `Тайлбар`, `Хасах` (any text → row left out of every count; the text records why).
 - Optional, Jira-computed: `Time to first response`, `Organizations`.
+
+## Pull from Jira (2026-12-03)
+
+A config with a `jira` section (`jql` without ORDER BY, `columns`: report header → Jira field id) gets a
+"Jira-аас татах" button. It downloads an `.xlsx` of tickets created by the period's end that were created in it or
+still open at its start, with the Jira columns filled and the manual columns (`Хэтэрсэн хоног`, `Нийт`, `Давтан`,
+`Дараах төлбөрт цаг`, `Тайлбар`, `Хасах`) empty. Staff fill it and upload it as above. A ticket whose `Resolved at`
+falls after the period counts as open, so a late pull still shows the month-end state.
 
 ## Client config (local, gitignored — the repo is public)
 
@@ -48,9 +57,10 @@ Then signatures and generation date. A section with no tickets prints one "бү�
 
 - No SLA or working-day math from timestamps; overdue days and first-response times come from the input.
 - No ticket content is sent to an LLM; repeated-defect grouping is human-labelled.
-- Output is PDF only (PDFKit, embedded Cyrillic TTF, hand-drawn bar charts).
+- Output is PDF only (PDFKit, embedded Cyrillic TTF, hand-drawn charts), shown in the page and downloadable.
 - Test fixtures are synthetic; real client exports never enter the repo.
 
 ## Out of scope (v1)
 
-Database persistence, section-level free notes, DOCX output, automatic hour-quota allocation, client access.
+Storing the uploaded workbook or its rows, section-level free notes, DOCX output, automatic hour-quota allocation,
+client access.

@@ -142,6 +142,27 @@ Non-dry runs require an explicit, project-specific `JIRA_JQL`. The fallback quer
 is dry-run-only and scans every assigned, non-Done issue visible to the integration
 account.
 
+## Reminder spaces (configuration drafts)
+
+The admin can open **Spaces** (`/spaces`) to configure DC, Shunkhlai (SHT),
+and APU (APUT) independently: JQL, people, L2-L5 contacts, and an optional
+on-call contact. Settings are stored privately in PostgreSQL. The first view
+shows suggested, unsaved queries; use **Save draft** to persist each space.
+Adding a person here does not grant application login (the Team page controls
+that separately). Incomplete Jira/Entra identities may be saved in a draft.
+
+These settings are not yet read by the scheduled workflow. Saving sends no
+messages and leaves the existing env-based query and escalation directory in
+effect. Contract review, verified identities/JSM metrics and backlog seeding
+precede activation; see [the space requirements](for-agents/prd-reminder-spaces.md).
+
+The API uses `GET /api/spaces` and `PUT /api/spaces/:id`. Reads and writes are
+superadmin-only (developer-admin on loopback without auth), responses are not
+cacheable, and saves require the last-read revision to prevent lost edits.
+Use `npm run db:generate` and apply the additive Prisma schema to your intended
+development database before using this feature. No production schema or app
+deployment is implied by a local build.
+
 ## Personal Teams bot
 
 Microsoft Graph cannot post the message: `POST /chats/{id}/messages` has no
@@ -315,9 +336,38 @@ npm run verify:bot -- <entra-object-id>
 Set `REMINDER_DRY_RUN=true` to execute Jira/SLA selection without posting to
 Teams. Dry-run logs counts only and does not log ticket content.
 
-## Monthly dashboard backend
+## Teams message history
 
-`for-agents/prd-monthly-dashboard.md`. With `DATABASE_URL` set, every run (dry-run
+With `DATABASE_URL` configured and the schema applied (`npm run db:push`), live
+reminder runs store each attempted outbound message chunk in `ReminderDelivery`:
+the exact text, directory recipient name/object ID (bot), included ticket keys,
+kind/level, attempt time, per-run ID, chunk position and delivered/failed result.
+Successful delivery means Teams accepted it, not that it was read. History is
+private database data. The superadmin can inspect attempts at `/reminders` through
+the bounded, uncached `/api/reminder-deliveries` read API. Missing chunks are
+marked incomplete; successful chunks do not imply that an entire message arrived.
+
+Dry-runs, seed-only runs and withheld/unattempted messages create no history.
+Database history failures warn without message contents and do not change
+delivery. Writes are best effort, limited to 10,000 records per run and batches
+of 100 with the existing database timeouts; history cannot recover sends made
+before this feature. Existing snapshots and escalation state keep their own
+semantics. Requirements: [message history PRD](for-agents/prd-reminder-message-history.md).
+
+## Monthly dashboard and retained snapshot backend
+
+The current `/dashboard` reads DC, Shunkhlai and APU directly from Jira through
+`/api/jira-stats`, with a ten-minute cache and one shared in-flight refresh per
+warm server instance. It shows twelve Ulaanbaatar calendar months, per-project
+and current-assignee counts, charts, and measured/pending/missing SLA coverage.
+Current fields are observations, not frozen historical resolver or compliance
+records. Durations come only from completed JSM cycles. Setup requires the
+existing `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN` configuration; set the
+integration account's Jira timezone to Asia/Ulaanbaatar. Contract:
+[jira-stats-api.md](for-agents/jira-stats-api.md).
+
+The retained snapshot contract is in `for-agents/prd-monthly-dashboard.md`.
+With `DATABASE_URL` set, every run (dry-run
 included) stores one `SLASnapshot` row per scanned ticket: JSM's figures only,
 no summary, comment, or person. A capture failure is a warning, never a failed
 run. Without the Entra variables the API has no auth and binds to `127.0.0.1`;
@@ -342,13 +392,13 @@ npm run dev          # http://127.0.0.1:5173/dashboard; /api proxies to :3001
 ```
 
 Root `npm run dev` starts the Flue workflow development server, not the dashboard.
-The report supports UTC month selection, refresh, both SLA breach counts,
+The retained snapshot API supports UTC months, both SLA breach counts,
 first/latest capture dates, capture days, missing SLA flags, and PDF/Excel
 exports. Database reads reject months larger than 100,000 snapshots with HTTP
 413 rather than displaying a partial result. API contract and smoke checks:
 [monthly-report-api.md](for-agents/monthly-report-api.md).
 
-The dashboard, archive, PDF, and Excel exports read stored snapshots. There is
+The legacy `/api/reports/:month` reads and their PDF/Excel exports use stored snapshots. There is
 no sample-data fallback: empty months have zero tickets and unavailable databases
 return HTTP 503. These are sampled-ticket metrics, not complete historical SLA
 compliance: no data exists before capture starts, and closed tickets outside the

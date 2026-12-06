@@ -20,7 +20,10 @@ consult the roadmap and code for current status.
 | [sla-matrix.md](sla-matrix.md) | Contractual SLA and escalation values |
 | [brd-teams-bot-escalation.md](brd-teams-bot-escalation.md) | Bot business decisions |
 | [prd-teams-bot-escalation.md](prd-teams-bot-escalation.md) | Bot and escalation requirements |
-| [prd-monthly-dashboard.md](prd-monthly-dashboard.md) | Approved monthly snapshot/report scope |
+| [prd-monthly-dashboard.md](prd-monthly-dashboard.md) | Approved live dashboard and retained snapshot/report scope |
+| [prd-reminder-message-history.md](prd-reminder-message-history.md) | Authorized private storage of outbound Teams message contents and recipients |
+| [prd-reminder-spaces.md](prd-reminder-spaces.md) | Three private reminder configuration drafts; contract review and delivery cutover gates |
+| [proposal-jql-statistics.md](proposal-jql-statistics.md) | Proposed named query catalogs and per-person SLA/comment statistics; definitions and data scope still pending |
 | [prd-docs-chat.md](prd-docs-chat.md) | Documentation chat (pgvector RAG, Vertex) |
 | [prd-hosting-auth.md](prd-hosting-auth.md) | Cloud Run hosting and Entra staff login |
 | [plan/](plan/README.md) | Per-phase scope and agent completion reports |
@@ -40,7 +43,8 @@ consult the roadmap and code for current status.
 Glossary: [CONTEXT.md](CONTEXT.md). Business terms are defined there; use its words,
 avoid its *Avoid* words.
 
-Last verified against code: 2026-10-13, branch `feat/ticket-digest` @ `39a37fc`.
+Index refreshed 2026-12-04. Current code/release evidence is in the roadmap;
+individual historical notes retain their own verification dates.
 
 ## Dashboard and implementation references
 
@@ -62,3 +66,5 @@ or current roadmap. Read the relevant scope before applying their examples.
 UI skill discovery context: [PRODUCT.md](../PRODUCT.md) (root discovery file; detailed requirements remain in this folder).
 
 API contract: [monthly-report-api.md](monthly-report-api.md), with [Postman smoke checks](api/monthly-report.postman_collection.json).
+
+Current live dashboard and private history contract: [jira-stats-api.md](jira-stats-api.md).

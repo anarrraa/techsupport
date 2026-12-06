@@ -221,8 +221,8 @@ test('removing a member ends their session on the next request', async () => {
 test('only the superadmin adds and removes members; the superadmin is always in and cannot be removed', async () => {
 	const members = team();
 	await withServer(createApp(store, async () => ({}), undefined, config, undefined, undefined, members), async (url) => {
-		const admin = { cookie: sessionFor('admin@example.test'), 'content-type': 'application/json' };
-		const staff = { cookie: sessionFor('staff@example.test'), 'content-type': 'application/json' };
+		const admin = { cookie: sessionFor('admin@example.test'), origin: config.publicUrl, 'content-type': 'application/json' };
+		const staff = { cookie: sessionFor('staff@example.test'), origin: config.publicUrl, 'content-type': 'application/json' };
 		assert.equal(((await (await fetch(`${url}/api/auth/me`, { headers: admin })).json()) as { superadmin: boolean }).superadmin, true);
 		assert.deepEqual(await (await fetch(`${url}/api/members`, { headers: staff })).json(), { superadmin: 'admin@example.test', members: ['staff@example.test'] });
 		assert.equal((await fetch(`${url}/api/members`, { method: 'POST', headers: staff, body: JSON.stringify({ email: 'new@example.test' }) })).status, 403);

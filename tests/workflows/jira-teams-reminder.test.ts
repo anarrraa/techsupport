@@ -7,8 +7,122 @@ import type { EscalationState } from '../../src/escalation/escalation-state.ts';
 import type { JiraFetchResult, JiraTicket, SlaCycle } from '../../src/shared/jira.ts';
 import { TeamsDeliveryError, type DirectMessage } from '../../src/shared/teams-bot.ts';
 import { runJiraTeamsReminder } from '../../src/workflows/jira-teams-reminder.ts';
+import type { MessageDeliveryRecord } from '../../src/reminder/message-history.ts';
 
 const NOW = new Date('2026-08-03T03:00:00.000Z');
+
+test('history stores exact accepted channel and bot bodies with the intended recipient and requests', async () => {
+	const result = await run({ config: config({ bot: true }) });
+	assert.equal(result.historyWrites, 1);
+	assert.equal(result.history.length, 2);
+	const channel = result.history.find(record => record.transport === 'channel')!;
+	const bot = result.history.find(record => record.transport === 'bot')!;
+	assert.equal(channel.status, 'delivered');
+	assert.equal(channel.recipientObjectId, null);
+	assert.equal(channel.recipientName, null);
+	assert.equal(bot.messageText, result.sent[0]?.text);
+	assert.equal(bot.recipientObjectId, DEV);
+	assert.equal(bot.recipientName, 'Synthetic Developer');
+	assert.equal(bot.kind, 'first-response');
+	assert.equal(bot.level, 1);
+	assert.deepEqual(channel.ticketKeys, ['SYNTHETIC-1']);
+	assert.deepEqual(bot.ticketKeys, ['SYNTHETIC-1']);
+	assert.equal(channel.runId, bot.runId);
+	assert.ok(bot.attemptedAt instanceof Date);
+	assert.equal(bot.chunkIndex, 0);
+	assert.equal(bot.chunkCount, 1);
+	assert.equal(bot.failureReason, null);
+	assert.doesNotMatch(JSON.stringify({ logs: result.logs, attributes: result.attributes, output: result.output }), /Synthetic summary|Synthetic Developer|11111111-1111-4111-8111-111111111111/);
+});
+
+test('a later failed channel chunk preserves accepted chunks and does not claim unattempted chunks', async () => {
+	const history: MessageDeliveryRecord[] = [];
+	await assert.rejects(run({
+		buildMessages: () => ['accepted body', 'failed body', 'never attempted body'],
+		post: async text => { if (text === 'failed body') throw new Error('private provider error'); },
+		captureMessages: async records => { history.push(...records); },
+	}), /private provider error/);
+	assert.deepEqual(history.map(record => [record.messageText, record.status, record.chunkIndex, record.chunkCount, record.failureReason]), [
+		['accepted body', 'delivered', 0, 3, null],
+		['failed body', 'failed', 1, 3, 'channel-error'],
+	]);
+});
+
+test('a failed bot send stores the exact attempt and a fixed reason even when all recipients fail', async () => {
+	const history: MessageDeliveryRecord[] = [];
+	await assert.rejects(run({
+		config: config({ bot: true, webhook: false }),
+		failSend: () => new TeamsDeliveryError('writes-blocked', 'private provider details'),
+		captureMessages: async records => { history.push(...records); },
+	}), /All 1 direct-message recipient/);
+	assert.equal(history.length, 1);
+	assert.equal(history[0]?.status, 'failed');
+	assert.equal(history[0]?.failureReason, 'writes-blocked');
+	assert.equal(history[0]?.recipientObjectId, DEV);
+	assert.match(history[0]?.messageText ?? '', /Synthetic summary/);
+	assert.doesNotMatch(JSON.stringify(history), /private provider details/);
+});
+
+test('history survives an escalation-state write failure after a successful send', async () => {
+	const history: MessageDeliveryRecord[] = [];
+	await assert.rejects(run({
+		config: config({ bot: true, webhook: false }),
+		stateWriteError: new Error('state unavailable'),
+		captureMessages: async records => { history.push(...records); },
+	}), /state unavailable/);
+	assert.equal(history.length, 1);
+	assert.equal(history[0]?.status, 'delivered');
+});
+
+test('database history failures preserve delivery and expose no message or connection details', async () => {
+	const baseline = await run({ config: config({ bot: true }) });
+	const failed = await run({
+		config: config({ bot: true }),
+		captureMessages: async () => { throw new Error('PRIVATE database password and message'); },
+	});
+	assert.deepEqual(failed.output, baseline.output);
+	assert.deepEqual(failed.sent, baseline.sent);
+	assert.match(failed.logs.join('\n'), /Message history persistence failed; reminders unaffected/);
+	assert.doesNotMatch(JSON.stringify({logs:failed.logs,attributes:failed.attributes}), /PRIVATE|password|Synthetic summary|Synthetic Developer/);
+});
+
+test('dry-run, seed-only, empty, outside-window and withheld recipients never write message history', async () => {
+	for (const options of [
+		{ config: config({ bot: true, dryRun: true }) },
+		{ config: config({ bot: true, seedOnly: true }), post: async () => { assert.fail('seed-only must not post to the channel'); } },
+		{ config: config({ bot: true }), tickets: [] },
+		{ config: config({ bot: true }), now: new Date('2026-09-08T19:00:00Z') },
+		{ config: config({ bot: true, webhook: false, allowlist: ['lead'] }) },
+	]) {
+		const result = await run(options);
+		assert.equal(result.historyWrites, 0);
+		assert.deepEqual(result.history, []);
+	}
+});
+
+test('a partially delivered bot message preserves per-chunk status and actual ticket associations', async () => {
+	const settings = config({ bot: true, webhook: false });
+	settings.reminder.maxMessageChars = 1000;
+	const tickets = Array.from({length:12}, (_,index) => ticket({
+		key: `SYNTHETIC-${index+1}`, url:`https://jira.invalid/browse/SYNTHETIC-${index+1}`,
+		summary: 'Synthetic long summary '.repeat(20),
+	}));
+	let attempts = 0;
+	const result = await run({
+		config: settings, tickets,
+		failSend: () => ++attempts === 2 ? new TeamsDeliveryError('writes-blocked', 'synthetic') : null,
+	});
+	assert.equal(result.history.length, 2);
+	assert.deepEqual(result.history.map(record=>record.status), ['delivered','failed']);
+	assert.equal(result.history[0]?.messageText, result.sent[0]?.text);
+	assert.ok(result.history[0]!.chunkCount > 2);
+	for (const record of result.history) {
+		assert.ok(record.ticketKeys.length > 0);
+		assert.ok(record.ticketKeys.length < tickets.length);
+		for (const key of record.ticketKeys) assert.ok(record.messageText.includes(`](https://jira.invalid/browse/${key})`));
+	}
+	assert.equal(result.history[1]?.failureReason, 'writes-blocked');
+});
 
 test('every scanned ticket is offered to snapshot capture at the run instant', async () => {
 	const captured: { keys: string[]; at: Date }[] = [];
@@ -32,7 +146,7 @@ test('a failing snapshot capture changes nothing about the reminder run', async 
 	assert.deepEqual(failed.output, baseline.output);
 	assert.deepEqual(failed.sent, baseline.sent);
 	const logs = failed.logs.join('\n');
-	assert.match(logs, /Snapshot capture failed \(Error\); reminders unaffected/);
+	assert.match(logs, /Snapshot capture failed; reminders unaffected/);
 	assert.doesNotMatch(logs, /Synthetic summary/);
 });
 
@@ -412,12 +526,16 @@ interface RunOptions {
 	/** Receives the persisted state even when the run throws. */
 	savedOut?: { value: EscalationState | null };
 	capture?: (tickets: JiraTicket[], capturedAt: Date) => Promise<unknown>;
+	captureMessages?: (records: MessageDeliveryRecord[]) => Promise<unknown>;
+	stateWriteError?: Error;
 }
 
 async function run(options: RunOptions = {}) {
 	const logs: string[] = [];
 	const attributes: Record<string, unknown>[] = [];
 	const sent: DirectMessage[] = [];
+	const history: MessageDeliveryRecord[] = [];
+	let historyWrites = 0;
 	let saved: EscalationState | null = null;
 	const tickets = options.tickets ?? [ticket()];
 	const output = await runJiraTeamsReminder({
@@ -448,11 +566,17 @@ async function run(options: RunOptions = {}) {
 			loadEscalationConfig: async () => options.escalationConfig ?? directory(),
 			readEscalationState: async () => options.state ?? {},
 			writeEscalationState: async (_path, value) => {
+				if (options.stateWriteError) throw options.stateWriteError;
 				saved = { ...value };
 				if (options.savedOut) options.savedOut.value = { ...value };
 			},
 			// Never the real one: a developer's exported DATABASE_URL must not see test rows.
 			captureSnapshot: options.capture ?? (async () => {}),
+			captureMessageDeliveries: async records => {
+				historyWrites += 1;
+				await options.captureMessages?.(records);
+				history.push(...records);
+			},
 			createBotSender: async () => ({
 				send: async (message) => {
 					const failure = options.failSend?.(message);
@@ -462,7 +586,7 @@ async function run(options: RunOptions = {}) {
 			}),
 		},
 	});
-	return { logs, attributes, output, sent, saved };
+	return { logs, attributes, output, sent, saved, history, historyWrites };
 }
 
 const DEV = '11111111-1111-4111-8111-111111111111';
@@ -520,6 +644,8 @@ function config(
 			firstResponseSlaName: 'First response',
 			resolutionSlaName: 'Time to resolution',
 			participantsField: 'customfield_10065',
+			serviceDeskAdmins: [],
+			statsExcluded: [],
 			http,
 		},
 		teamsWebhookUrl: overrides.webhook === false ? null : 'https://teams.invalid/webhook',

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { inflateSync } from 'node:zlib';
 import test from 'node:test';
 import { buildSupportReport, type ClientConfig, type Row } from '../../src/support-report/support-report.ts';
-import { renderSupportReportPdf } from '../../src/support-report/pdf.ts';
+import { fit, renderSupportReportPdf } from '../../src/support-report/pdf.ts';
 
 const CONFIG: ClientConfig = {
 	client: 'Жишээ ХХК',
@@ -40,4 +40,13 @@ test('the support report renders as a multi-page PDF with the embedded Cyrillic 
 	assert.equal(textBlocksPerPage.length, pages);
 	assert.ok(textBlocksPerPage.every((blocks) => blocks > 1), `pages with only a page number: ${textBlocksPerPage}`);
 	assert.deepEqual(await renderSupportReportPdf(report, CONFIG, { from: '2026-09', to: '2026-09' }, at), pdf);
+});
+
+test('a chart with more categories than fit merges the smallest into one counted row instead of dropping them', () => {
+	const entries = Array.from({ length: 14 }, (_, i): [string, number] => [`T${i}`, 14 - i]);
+	const shown = fit(entries, 11);
+	assert.equal(shown.length, 11);
+	assert.deepEqual(shown.at(-1), ['+4 бусад', 4 + 3 + 2 + 1]);
+	assert.equal(shown.reduce((s, [, v]) => s + v, 0), entries.reduce((s, [, v]) => s + v, 0));
+	assert.equal(fit(entries.slice(0, 3), 11).length, 3);
 });

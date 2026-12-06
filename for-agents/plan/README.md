@@ -15,6 +15,8 @@ link to the roadmap items instead.
 | [phase-5-hosting-auth](phase-5-hosting-auth/) | Hosting and Entra login |
 | [phase-6-reporting-acceptance](phase-6-reporting-acceptance/) | Staff sign-off on dashboard and reports |
 | [phase-7-multi-project](phase-7-multi-project/) | DC + SHT + APUT in one reminder run |
+| [phase-8-message-history](phase-8-message-history/) | Private Teams message contents and recipient history |
+| [phase-9-reminder-spaces](phase-9-reminder-spaces/) | Three independent configuration drafts, contract review and staged delivery cutover |
 
 ## Reports (required)
 

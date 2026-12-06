@@ -12,8 +12,12 @@ need them on a hosted URL, and nobody outside the team may reach them.
 
 ## Decisions (made by the user, not open)
 
-- Host: Google Cloud Run, one container. Express serves the API and the built
-  frontend (`frontend/dist`). Database: Cloud SQL for PostgreSQL with pgvector.
+- Host: Vercel (changed 2026-11-17, replacing Cloud Run). One function
+  (`api/index.ts`) runs the Express app for `/api/*`; Vercel serves the built
+  frontend (`frontend/dist`) as static files (`vercel.json`). Database: Neon
+  Postgres with pgvector. The docs chat reaches Vertex AI through Vercel OIDC
+  and GCP Workload Identity Federation, no key file. Uploads are capped at
+  4 MB to stay under Vercel's 4.5 MB request body limit.
 - Login: Microsoft Entra ID OpenID Connect for staff, restricted to the Tech
   Success team list kept in the app (changed 2026-11-09, replacing the Entra group).
 - The GCP project, region, tenant id, client id/secret, and superadmin email are

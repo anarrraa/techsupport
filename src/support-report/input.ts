@@ -28,6 +28,19 @@ function date(value: unknown): unknown {
 	return value;
 }
 
+/** The inverse of `readRows` for xlsx: one sheet, headers from the first row's keys, dates as date cells. */
+export async function writeRows(rows: Row[]): Promise<Buffer> {
+	const workbook = new ExcelJS.Workbook();
+	const sheet = workbook.addWorksheet('Jira');
+	const headers = Object.keys(rows[0] ?? {});
+	sheet.columns = headers.map((header) => ({
+		header, key: header, width: Math.max(12, header.length + 2),
+		style: rows.some((r) => r[header] instanceof Date) ? { numFmt: 'yyyy-mm-dd hh:mm' } : {},
+	}));
+	sheet.addRows(rows);
+	return Buffer.from(await workbook.xlsx.writeBuffer());
+}
+
 /** Header row → keys; every header is present on every row (null when blank) so column presence is detectable. */
 export async function readRows(file: Buffer, filename: string): Promise<Row[]> {
 	const workbook = new ExcelJS.Workbook();

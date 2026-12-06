@@ -101,3 +101,26 @@ test('cancels a stalled generator and reports a timeout', async () => {
 	assert.equal(result.errorName, 'TimeoutError');
 	assert.ok(Date.now() - startedAt < 500);
 });
+
+test('a generator that ignores cancellation cannot hold the reminder past its timeout', async () => {
+	const result = await generateReminderIntro(COUNTS, {
+		enabled: true, timeoutMs: 10, generate: () => new Promise(() => {}),
+	});
+	assert.equal(result.reason, 'timeout');
+});
+
+test('custom Jira priority names never enter the model prompt', async () => {
+	let input = '';
+	await generateReminderIntro({ ...COUNTS, priorities: { High: 2, PRIVATE_JIRA_NAME: 3 } }, {
+		enabled: true, timeoutMs: 100, generate: async (value) => { input = value; return 'Line'; },
+	});
+	assert.deepEqual(JSON.parse(input).priorities, { High: 2, Other: 3 });
+	assert.doesNotMatch(input, /PRIVATE/);
+});
+
+test('custom provider error names cannot leak data into the run journal', async () => {
+	const result = await generateReminderIntro(COUNTS, { enabled: true, timeoutMs: 100, generate: async () => {
+		throw Object.assign(new Error('PRIVATE_MESSAGE'), { name: 'PRIVATE_NAME' });
+	} });
+	assert.doesNotMatch(JSON.stringify(result), /PRIVATE/);
+});

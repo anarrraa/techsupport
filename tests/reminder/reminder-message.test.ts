@@ -238,6 +238,12 @@ test('drops the digest line before compacting the ticket row', () => {
 	assert.equal(message?.split('\n').at(-1), row);
 });
 
+test('missing Jira working time is disclosed instead of reconstructed from breach timestamps', () => {
+	const message = buildReminderMessages([ticket({ firstResponseSla: { ...ticket().firstResponseSla!, remainingMinutes: null } })], NOW, 12000).join('\n');
+	assert.match(message, /хугацаа тодорхойгүй/);
+	assert.doesNotMatch(message, /1ц 30м хэтэрсэн/);
+});
+
 function ticket(overrides: Partial<JiraTicket> = {}): JiraTicket {
 	return {
 		key: 'SUP-1',
@@ -256,7 +262,7 @@ function ticket(overrides: Partial<JiraTicket> = {}): JiraTicket {
 			withinCalendarHours: true,
 			breachTimeEpochMillis: NOW.getTime() - 90 * 60_000,
 			elapsedMinutes: 90,
-			remainingMinutes: null,
+			remainingMinutes: -90,
 		},
 		participants: [],
 		resolutionSla: null,
