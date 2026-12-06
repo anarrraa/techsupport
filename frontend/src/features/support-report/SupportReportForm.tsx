@@ -5,8 +5,19 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { useI18n } from '@/shared/i18n';
-import { api } from '@/shared/utils/api-client';
-import { createSupportReport, fetchSupportConfigs, fetchSupportPeriod, periodAfterUpload, supportErrorText } from '@/shared/utils/report-requests';
+import { createSupportReport, fetchSupportConfigs, fetchSupportJira, fetchSupportPeriod, periodAfterUpload, supportErrorText } from '@/shared/utils/report-requests';
+
+const MAX_UPLOAD = 4 * 1024 * 1024; // the server's limit, checked here so a big file fails before it uploads
+
+function save({ blob, filename }: { blob: Blob; filename: string }) {
+  const url = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement('a'), { href: url, download: filename });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  // Revoking in the same tick can cancel the save in some browsers.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
 
 function Step({ n, done, title, hint, children }: { n: number; done: boolean; title: string; hint: string; children: ReactNode }) {
   return <li className="flex flex-col gap-3 p-4 max-lg:not-first:border-t lg:not-first:border-l">
@@ -38,6 +49,11 @@ export function SupportReportForm({ onCreated }: { onCreated: (id: number) => vo
     latest.current = next;
     setFile(next); setError(null);
     if (!next) return;
+    if (next.size > MAX_UPLOAD) {
+      setFile(null);
+      setError(t('support.tooLarge'));
+      return;
+    }
     setBusy('period');
     try {
       const period = await fetchSupportPeriod(next);
@@ -62,7 +78,7 @@ export function SupportReportForm({ onCreated }: { onCreated: (id: number) => vo
     if (!config) return;
     setBusy('jira'); setError(null);
     try {
-      await api.downloadSupportJira({ config: config.id, from, to });
+      save(await fetchSupportJira({ config: config.id, from, to }));
       setPulled(`${config.id}|${from}|${to}`);
     }
     catch (e) { setError(reason(e)); }

@@ -644,6 +644,8 @@ function config(
 			firstResponseSlaName: 'First response',
 			resolutionSlaName: 'Time to resolution',
 			participantsField: 'customfield_10065',
+			serviceDeskAdmins: [],
+			statsExcluded: [],
 			http,
 		},
 		teamsWebhookUrl: overrides.webhook === false ? null : 'https://teams.invalid/webhook',

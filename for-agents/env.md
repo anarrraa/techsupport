@@ -17,6 +17,8 @@ Not in CI → the code default applies in production.
 | `JIRA_FIRST_RESPONSE_SLA_NAME` | `Time To First Response` | v | reminder metric |
 | `JIRA_RESOLUTION_SLA_NAME` | `Time to resolution` | v | escalation metric |
 | `JIRA_PARTICIPANTS_FIELD` | `customfield_10065` | v | request participants |
+| `JIRA_SERVICE_DESK_ADMINS` | empty | v | comma-separated account ids, faded on dashboard person views |
+| `JIRA_STATS_EXCLUDED` | empty | v | comma-separated account ids, left out of dashboard person views |
 | `JIRA_PAGE_SIZE` | 50 (1–100) | v | search page |
 | `JIRA_MAX_RESULTS` | 500 (1–5000) | v | total cap |
 | `JIRA_MAX_SEARCH_PAGES` | 100 (1–1000) | v | page cap |

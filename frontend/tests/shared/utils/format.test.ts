@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { formatDate, formatDuration, formatMonth, shiftMonth } from "../../../src/shared/utils/format.ts";
+import { formatDate, formatMonth, shiftMonth, ubDate, ubMonth, ubTime } from "../../../src/shared/utils/format.ts";
 
-test("formatDuration splits hours and minutes per locale", () => {
-  assert.equal(formatDuration(45, "en"), "45m");
-  assert.equal(formatDuration(60, "en"), "1h");
-  assert.equal(formatDuration(95, "en"), "1h 35m");
-  assert.equal(formatDuration(95, "mn"), "1ц 35м");
+test("Ulaanbaatar helpers shift UTC by eight hours", () => {
+  assert.equal(ubMonth("2026-11-30T16:00:00Z"), "2026-12");
+  assert.equal(ubDate("2026-12-01T15:59:00Z"), "2026-12-01");
+  assert.equal(ubTime("2026-12-01T15:59:00Z"), "23:59");
 });
 
 test("formatDate uses YYYY.MM.DD for Mongolian and never shifts the day", () => {

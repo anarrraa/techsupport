@@ -44,7 +44,8 @@ export function TeamsPage() {
         <p className="mt-1 text-sm text-muted-foreground">{t("teams.lead")}</p>
       </div>
       <div className="overflow-hidden rounded-lg border bg-card">
-        {canEdit ? (
+        {/* undefined: still asking who this is; showing either branch would flash. */}
+        {me === undefined ? null : canEdit ? (
           <form
             className="flex flex-col gap-2 border-b bg-muted/50 p-3 sm:flex-row"
             onSubmit={async (e) => {

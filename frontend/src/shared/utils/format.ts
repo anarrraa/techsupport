@@ -22,15 +22,14 @@ export const formatMonth = (yearMonth: string, locale: Locale) =>
         new Date(`${yearMonth}-01T00:00:00Z`),
       );
 
-/** 95 → "1h 35m" / "1ц 35м". */
-export function formatDuration(minutes: number, locale: Locale) {
-  const [h, m] = locale === "mn" ? ["ц", "м"] : ["h", "m"];
-  const total = Math.round(minutes);
-  const hours = Math.floor(total / 60);
-  const rest = total % 60;
-  if (hours === 0) return `${rest}${m}`;
-  return rest === 0 ? `${hours}${h}` : `${hours}${h} ${rest}${m}`;
-}
+// ponytail: Ulaanbaatar is UTC+8 with no DST, so a fixed shift gives its calendar day and clock.
+const ub = (iso: string) => new Date(Date.parse(iso) + 8 * 3_600_000).toISOString();
+/** "2026-12-01T16:30:00Z" → "2026-12-02" in Ulaanbaatar. */
+export const ubDate = (iso: string) => ub(iso).slice(0, 10);
+export const ubMonth = (iso: string) => ub(iso).slice(0, 7);
+export const ubTime = (iso: string) => ub(iso).slice(11, 16);
+/** Called per render, so a tab left open across a month boundary moves on. */
+export const currentMonth = () => ubMonth(new Date().toISOString());
 
 /** "2026-01", -1 → "2025-12". */
 export function shiftMonth(yearMonth: string, by: number) {

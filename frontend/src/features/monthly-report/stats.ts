@@ -1,12 +1,8 @@
 import type { StatRow } from '@backend/monthly-report/jira-stats.ts';
+import { ubMonth } from '../../shared/utils/format.ts';
 
 export const PROJECTS = ['DC', 'SHT', 'APUT'] as const;
-export const PROJECT_NAME: Record<string, string> = { DC: 'DC', SHT: 'Шунхлай', APUT: 'APU' };
-
-// ponytail: Ulaanbaatar is UTC+8 with no DST, so a fixed shift gives its calendar month and day.
-const ub = (iso: string) => new Date(Date.parse(iso) + 8 * 3_600_000).toISOString();
-export const ubMonth = (iso: string) => ub(iso).slice(0, 7);
-export const ubDate = (iso: string) => ub(iso).slice(0, 10);
+export type Project = (typeof PROJECTS)[number];
 
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 function median(xs: number[]) {
@@ -48,15 +44,18 @@ export function summarize(rows: StatRow[], month: string) {
     laborHours: resolved.reduce((sum, r) => sum + (r.laborHours ?? 0), 0),
   };
 }
-export type Summary = ReturnType<typeof summarize>;
 
 /** One summary per distinct value of `key` among tickets touching the month, most active first. */
-export function breakdown(rows: StatRow[], month: string, key: (r: StatRow) => string | null, fallback: string) {
+export function breakdown<R extends StatRow>(rows: R[], month: string, key: (r: R) => string | null, fallback: string) {
   const touching = rows.filter(r => ubMonth(r.created) === month || (r.resolved && ubMonth(r.resolved) === month) || r.open);
   return [...Map.groupBy(touching, r => key(r) ?? fallback)]
     .map(([name, list]) => ({ name, ...summarize(list, month) }))
     .sort((a, b) => b.resolved + b.created - (a.resolved + a.created));
 }
 
-/** Stable identities prevent equal display names from merging their work. */
-export const assigneeKey = (row: StatRow) => row.assigneeAccountId ?? (row.assignee ? `name:${row.assignee}` : 'unassigned');
+/**
+ * One row per (ticket, person): a ticket with three participants counts once for each of them.
+ * People group by account id, so equal display names stay apart.
+ */
+export const credit = (rows: StatRow[], nobody: string) =>
+  rows.flatMap(r => (r.people.length ? r.people : [{ id: 'unassigned', name: nobody, admin: false }]).map(person => ({ ...r, person })));

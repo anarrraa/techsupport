@@ -1,12 +1,10 @@
 import type { SpaceDraft, SpaceId, SpaceInput } from '@backend/spaces/spaces.ts';
-import { withLogin } from './report-requests.ts';
+import { apiFetch } from './report-requests.ts';
 
 export class SpaceRequestError extends Error {
   readonly status: number;
   constructor(status: number, message = 'Space request failed') { super(message); this.status = status; }
 }
-
-const apiFetch: typeof fetch = (input, init) => withLogin(fetch)(input, init);
 
 async function responseBody(response: Response): Promise<unknown> {
   if (response.ok) return response.json();

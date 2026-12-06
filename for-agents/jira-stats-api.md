@@ -13,10 +13,15 @@ the existing snapshot read/export endpoints remain supported separately.
   sanitized 502, never a staff-login 401 or stale/synthetic results.
 - Response: `{ fetchedAt, rows }`. `fetchedAt` records successful pull completion.
   Rows contain issue key, project, created/resolution dates, current status/open
-  flag, priority, request type, system, current assignee name and account id,
+  flag, priority, request type, system, `people` (`{ id, name, admin }[]`),
   labor hours, both Jira breach flags and cycle states, and completed resolution
-  SLA elapsed minutes. No summary, description or comment text is requested or
-  returned, and nothing from this endpoint is sent to a model.
+  SLA elapsed minutes. `people` (user request 2026-12-06) = the staff (`atlassian`)
+  Request participants; with none, the last staff comment author; then the current
+  assignee. `admin` marks ids in `JIRA_SERVICE_DESK_ADMINS`; ids in
+  `JIRA_STATS_EXCLUDED` are skipped at every step. The `comment` field
+  is requested only for author ids; Jira search returns the newest 20 comments, so
+  the latest is included. No summary, description or comment text is returned,
+  and nothing from this endpoint is sent to a model.
 - Only DC/SHT/APUT are queried. Include the previous twelve Ulaanbaatar calendar
   months plus this month (the extra month supports the first visible month's
   comparison), and unresolved carryover. The integration account's Jira timezone
@@ -25,14 +30,14 @@ the existing snapshot read/export endpoints remain supported separately.
   visibly instead of producing partial statistics.
 - Calendar months/days are Asia/Ulaanbaatar. These are operational counts from
   current issue fields, not frozen historical contractual compliance. Reopened
-  or reassigned issues can change a past month's figures. Current assignee is
+  or reassigned issues can change a past month's figures. The developer is
   attribution, not proof of who resolved an issue.
 - SLA-met rates count completed cycles with known Jira flags only. Show measured,
   pending and missing sample counts; an ongoing unbreached cycle is not a success.
   Resolution hours use completed JSM elapsed time only. Missing duration is null;
   do not derive SLA time from created/resolved timestamps.
 - People group by Jira account id; equal display names do not merge. Include
-  assignees with current backlog even if they created/resolved nothing that month.
+  developers with current backlog even if they created/resolved nothing that month.
   Project selection scopes all views consistently.
 
 ## Private reminder history

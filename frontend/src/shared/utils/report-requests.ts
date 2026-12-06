@@ -52,7 +52,7 @@ export function withLogin(fetcher: typeof fetch, {
   };
 }
 
-const apiFetch: typeof fetch = (input, init) => withLogin(fetch)(input, init);
+export const apiFetch: typeof fetch = (input, init) => withLogin(fetch)(input, init);
 
 /** The signed-in staff member; null when the server runs without login (localhost dev has no auth routes). */
 export type Me = { name: string; email: string; superadmin: boolean };

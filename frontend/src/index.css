@@ -26,9 +26,10 @@
   --input: #d1d5db;
   --ring: #3b82f6;
 
-  --breached: #ef4444;
-  --warning: #f59e0b;
-  --healthy: #10b981;
+  /* Status tokens are used as small text: each clears 4.5:1 on --card. */
+  --breached: #dc2626;
+  --warning: #b45309;
+  --healthy: #047857;
   --chart-1: #2563eb;
   --chart-2: #f59e0b;
   --chart-3: #10b981;
@@ -56,6 +57,9 @@
   --accent-foreground: #f9fafb;
   --border: #374151;
   --input: #4b5563;
+  --breached: #f87171;
+  --warning: #fbbf24;
+  --healthy: #34d399;
 }
 
 @theme inline {

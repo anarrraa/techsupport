@@ -24,6 +24,10 @@ export interface JiraConfig {
 	 * instance, so it is configuration rather than a constant.
 	 */
 	participantsField: string;
+	/** Jira account ids of the service desk admins, shown apart on the dashboard. Kept out of the public repo. */
+	serviceDeskAdmins: string[];
+	/** Jira account ids left out of the dashboard person views entirely (not developers). */
+	statsExcluded: string[];
 	http: HttpConfig;
 }
 
@@ -120,6 +124,8 @@ export function loadTeamsBotConfig(env: NodeJS.ProcessEnv = process.env): TeamsB
 }
 
 /** Jira on its own, for the dashboard's support report pull, which runs its own JQL. */
+const ids = (value: string | undefined) => (value ?? '').split(',').map(id => id.trim()).filter(Boolean);
+
 export function loadJiraConfig(
 	env: NodeJS.ProcessEnv = process.env,
 	http = loadHttpConfig(env),
@@ -140,6 +146,8 @@ export function loadJiraConfig(
 			env.JIRA_FIRST_RESPONSE_SLA_NAME?.trim() || 'Time To First Response',
 		resolutionSlaName: env.JIRA_RESOLUTION_SLA_NAME?.trim() || 'Time to resolution',
 		participantsField: env.JIRA_PARTICIPANTS_FIELD?.trim() || 'customfield_10065',
+		serviceDeskAdmins: ids(env.JIRA_SERVICE_DESK_ADMINS),
+		statsExcluded: ids(env.JIRA_STATS_EXCLUDED),
 		http,
 	};
 }

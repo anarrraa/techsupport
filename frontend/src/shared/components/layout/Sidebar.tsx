@@ -1,18 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
-import { BarChart3, BellRing, FolderCog, FolderOpen, LayoutDashboard, LogOut, MessageSquare, Users, X } from "lucide-react";
+import { BarChart3, BellRing, FolderCog, FolderOpen, LayoutDashboard, LogOut, MessageSquare, Users, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, type RefObject } from "react";
 import { NavLink } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { useI18n } from "@/shared/i18n";
+import { useI18n, type Key } from "@/shared/i18n";
 import { cn } from "@/lib/utils";
 import { fetchMe } from "@/shared/utils/report-requests";
 
 const main = [
   { to: "/dashboard", key: "nav.dashboard", icon: LayoutDashboard },
   { to: "/support-reports", key: "nav.supportReports", icon: FolderOpen },
-  { to: "/reminders", key: "nav.history", icon: BellRing },
   { to: "/admin-chat", key: "nav.adminChat", icon: MessageSquare },
 ] as const;
+// Admin-only pages; `me === null` is loopback dev, where the server treats the developer as the admin.
+const admin = [{ to: "/reminders", key: "nav.history", icon: BellRing }] as const;
 const settings = [
   { to: "/teams", key: "nav.teams", icon: Users },
   { to: "/spaces", key: "nav.spaces", icon: FolderCog },
@@ -38,7 +39,8 @@ export function Sidebar({ open, onClose, opener }: { open: boolean; onClose: () 
       if (opener.current?.isConnected) opener.current.focus();
     };
   }, [open, onClose, opener]);
-  const links = (list: typeof main | typeof settings) =>
+  const isAdmin = me === null || me?.superadmin === true;
+  const links = (list: readonly { to: string; key: Key; icon: LucideIcon }[]) =>
     list.map(({ to, key, icon: Icon }) => (
       <NavLink
         key={to}
@@ -60,6 +62,9 @@ export function Sidebar({ open, onClose, opener }: { open: boolean; onClose: () 
       {open && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={onClose} aria-hidden />}
       <aside
         ref={asideRef}
+        role={open ? "dialog" : undefined}
+        aria-modal={open || undefined}
+        aria-label={open ? t("menu.title") : undefined}
         className={cn(
           "fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r bg-card transition-transform duration-300 lg:visible lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0",
           // invisible keeps the closed drawer's links out of the Tab order.
@@ -78,6 +83,7 @@ export function Sidebar({ open, onClose, opener }: { open: boolean; onClose: () 
         </div>
         <nav className="flex flex-1 flex-col gap-0.5 p-2">
           {links(main)}
+          {isAdmin && links(admin)}
           <p className="mt-5 mb-1 px-3 text-xs font-medium text-muted-foreground">{t("nav.settings")}</p>
           {links(settings)}
         </nav>

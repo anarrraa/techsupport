@@ -31,8 +31,3 @@ export function messages(rows: MessageDelivery[]) {
 }
 
 export type Message = ReturnType<typeof messages>[number];
-
-const UB = 'Asia/Ulaanbaatar';
-/** "2026-12-01" in Ulaanbaatar time (sv-SE prints ISO-style dates). */
-export const ubDay = (iso: string) => new Intl.DateTimeFormat('sv-SE', { timeZone: UB, dateStyle: 'short' }).format(new Date(iso));
-export const ubTime = (iso: string) => new Intl.DateTimeFormat('en-GB', { timeZone: UB, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));

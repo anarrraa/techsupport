@@ -14,7 +14,10 @@ const FIELD = {
 	system: 'customfield_10210',
 	laborHours: 'customfield_10796',
 } as const;
-const FIELDS = ['status', 'priority', 'assignee', 'created', 'resolutiondate', ...Object.values(FIELD)];
+// `comment` is read only for its authors. Jira search returns the newest 20 comments, so the latest is always there.
+const FIELDS = ['status', 'priority', 'assignee', 'comment', 'created', 'resolutiondate', ...Object.values(FIELD)];
+
+export type Person = { id: string; name: string; admin: boolean };
 export const MAX_STAT_ROWS = 10_000;
 
 export interface StatRow {
@@ -26,8 +29,11 @@ export interface StatRow {
 	open: boolean;
 	priority: string | null;
 	type: string | null;
-	assignee: string | null;
-	assigneeAccountId: string | null;
+	/**
+	 * Who worked the ticket (user, 2026-12-06): staff Request participants; with none, the last staff commenter;
+	 * then the assignee. Attribution, not resolver proof. `admin` marks the service desk admins.
+	 */
+	people: Person[];
 	system: string | null;
 	laborHours: number | null;
 	/** Jira SLA: breached flag of the latest cycle, elapsed working time of the completed one. null = no such SLA. */
@@ -59,7 +65,27 @@ const named = (value: unknown) => {
 	return typeof name === 'string' ? name : null;
 };
 
-export function statRow(issue: JiraIssue): StatRow {
+type JiraPerson = { accountId?: string; displayName?: string; accountType?: string };
+
+type PeopleConfig = Pick<JiraConfig, 'participantsField' | 'serviceDeskAdmins' | 'statsExcluded'>;
+
+function people(issue: JiraIssue, { participantsField, serviceDeskAdmins, statsExcluded }: PeopleConfig): Person[] {
+	// Excluded people are skipped at every step, so a ticket falls through to the next person instead.
+	const staff = (p: JiraPerson | undefined) => p?.accountType === 'atlassian' && !statsExcluded.includes(p.accountId ?? '');
+	const participants = issue.fields[participantsField];
+	// Jira returns comments oldest first; internal notes count.
+	const lastCommenter = issue.fields.comment?.comments?.findLast(c => staff(c.author))?.author;
+	const found: JiraPerson[] = (Array.isArray(participants) ? participants as JiraPerson[] : []).filter(staff);
+	const assignee = statsExcluded.includes(issue.fields.assignee?.accountId ?? '') ? undefined : issue.fields.assignee;
+	const chosen = found.length ? found : [lastCommenter ?? assignee].filter(p => p !== undefined);
+	return chosen.map(p => ({
+		id: p.accountId ?? `name:${p.displayName ?? '?'}`,
+		name: p.displayName ?? '?',
+		admin: p.accountId !== undefined && serviceDeskAdmins.includes(p.accountId),
+	}));
+}
+
+export function statRow(issue: JiraIssue, jira: PeopleConfig): StatRow {
 	const f = issue.fields as Record<string, unknown>;
 	const resolution = sla(f[FIELD.resolutionSla]);
 	const status = f.status as { name?: string; statusCategory?: { key?: string } } | undefined;
@@ -78,8 +104,7 @@ export function statRow(issue: JiraIssue): StatRow {
 		open: status?.statusCategory?.key !== 'done',
 		priority: named(f.priority),
 		type: named(f[FIELD.requestType]),
-		assignee: named(f.assignee),
-		assigneeAccountId: issue.fields.assignee?.accountId ?? null,
+		people: people(issue, jira),
 		system: named(f[FIELD.system]),
 		laborHours: typeof hours === 'number' ? hours : null,
 		firstResponseBreached: firstResponse.breached,
@@ -99,10 +124,11 @@ export function statsJql(now = new Date()): string {
 
 export async function fetchStatRows(jira: JiraConfig, fetchImpl: Fetch = fetch, now = new Date()): Promise<StatRow[]> {
 	const { values, truncated } = await fetchIssuePages(
-		{ ...jira, jql: statsJql(now), maxResults: MAX_STAT_ROWS, pageSize: 100, maxSearchPages: MAX_STAT_ROWS / 100 }, fetchImpl, undefined, FIELDS,
+		{ ...jira, jql: statsJql(now), maxResults: MAX_STAT_ROWS, pageSize: 100, maxSearchPages: MAX_STAT_ROWS / 100 }, fetchImpl, undefined,
+		[...FIELDS, jira.participantsField],
 	);
 	if (truncated) throw new Error(`Jira returned more than ${MAX_STAT_ROWS} tickets for the statistics window`);
-	const rows = values.map(statRow);
+	const rows = values.map(issue => statRow(issue, jira));
 	if (rows.some(row => !SPACE_IDS.some(project => project === row.project))) throw new Error('Jira statistics contain an unexpected project');
 	return rows;
 }

@@ -376,6 +376,8 @@ function config(): JiraConfig {
 		firstResponseSlaName: 'First response',
 		resolutionSlaName: 'Time to resolution',
 		participantsField: 'customfield_10065',
+		serviceDeskAdmins: [],
+		statsExcluded: [],
 		http: { timeoutMs: 1_000, maxRetries: 0 },
 	};
 }
